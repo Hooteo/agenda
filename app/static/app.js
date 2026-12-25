@@ -24,8 +24,9 @@ function route() {
   unmount?.();
   document.title = `${label} – Agenda`;
   nav.hidden = false;
-  nav.replaceChildren(...PAGES.map(([p, t]) => h("a", { href: `#${p}`, "aria-current": p === id ? "page" : null }, t)));
+  nav.replaceChildren(...PAGES.map(([p, t]) => h("a", { href: `#${p}`, "data-page": p, "aria-current": p === id ? "page" : null }, t)));
   main.className = id;
+  document.documentElement.dataset.page = id;
   main.scrollTop = 0;
   unmount = page.mount(main, me, param);
   nav.querySelector("[aria-current]").scrollIntoView({ block: "nearest", inline: "center" });

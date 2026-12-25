@@ -1,4 +1,4 @@
-import { h, api, attempt, toast, today, addDays, addMonths, monday, daysIn, fmt, monthName, dayName,
+import { h, api, attempt, toast, toDate, today, addDays, addMonths, monday, daysIn, fmt, monthName, dayName,
   money, moneyShort, parseMoney, MOODS, select } from "./util.js";
 
 const COLORS = [["none", "Nessuna"], ["blue", "Lavoro"], ["green", "Casa"], ["orange", "Salute"], ["pink", "Personale"]];
@@ -86,7 +86,7 @@ function cell(day) {
   const mood = data.moods[day], cents = data.spend[day], past = day <= today();
   const other = view === "month" && day.slice(0, 7) !== anchor.slice(0, 7);
   return h("section", {
-    class: `cell${other ? " other" : ""}${day === today() ? " today" : ""}`, "data-day": day,
+    class: `cell${other ? " other" : ""}${day === today() ? " today" : ""}${[0, 6].includes(toDate(day).getDay()) ? " weekend" : ""}`, "data-day": day,
     onclick: (e) => { if (!e.target.closest("button, .entry")) openPanel(day); },
   },
     h("div", { class: "cell-head" },
