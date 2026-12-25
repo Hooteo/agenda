@@ -1,0 +1,25 @@
+services:
+  agenda:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      # Raggiungibile solo da questa macchina: davanti serve un proxy HTTPS (vedi README)
+      - "${BIND:-127.0.0.1}:${PORT:-8000}:8000"
+    volumes:
+      - agenda-data:/data
+
+  # Facoltativo: HTTPS automatico. Si avvia con: docker compose --profile https up -d
+  caddy:
+    image: caddy:2
+    profiles: [https]
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${DOMAIN:-localhost} --to agenda:8000
+    ports: ["80:80", "443:443"]
+    volumes:
+      - caddy-data:/data
+    depends_on: [agenda]
+
+volumes:
+  agenda-data:
+  caddy-data:

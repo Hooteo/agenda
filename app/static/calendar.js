@@ -1,0 +1,401 @@
+import { h, api, attempt, toast, today, addDays, addMonths, monday, daysIn, fmt, monthName, dayName,
+  money, moneyShort, parseMoney, MOODS, select } from "./util.js";
+
+const COLORS = [["none", "Nessuna"], ["blue", "Lavoro"], ["green", "Casa"], ["orange", "Salute"], ["pink", "Personale"]];
+const RECUR = [["none", "Non si ripete"], ["daily", "Ogni giorno"], ["weekly", "Ogni settimana"],
+  ["biweekly", "Ogni 2 settimane"], ["monthly", "Ogni mese"], ["yearly", "Ogni anno"]];
+const ROW = 24; // altezza di una riga nella casella, uguale a --row in style.css
+
+let root, grid, me, data, anchor = today(), view = "month", panel = null, loadId = 0;
+let lastKind = "event";
+
+export function mount(el, user) {
+  root = el; me = user; data = { entries: [], shifts: [], moods: {}, spend: {} };
+  draw();
+  load();
+  const fitter = new ResizeObserver(() => fit());
+  fitter.observe(el);
+  // Le voci condivise dagli altri compaiono da sole.
+  const refresh = () => document.visibilityState === "visible" && !panel && !drag && load(true);
+  const timer = setInterval(refresh, 60_000);
+  const visibility = () => (document.visibilityState === "hidden" ? panel?.commit(true) : refresh());
+  document.addEventListener("visibilitychange", visibility);
+  return () => {
+    panel?.finish();
+    fitter.disconnect();
+    clearInterval(timer);
+    document.removeEventListener("visibilitychange", visibility);
+  };
+}
+
+function range() {
+  if (view === "week") return [monday(anchor), addDays(monday(anchor), 6)];
+  const m = anchor.slice(0, 7);
+  return [monday(`${m}-01`), addDays(monday(`${m}-${daysIn(m)}`), 6)];
+}
+
+async function load(quiet) {
+  const id = ++loadId, [start, end] = range();
+  try {
+    const res = await api("GET", `/api/calendar?start=${start}&end=${end}`);
+    if (id !== loadId) return;
+    data = res;
+    drawGrid();
+    panel?.refresh();
+  } catch (e) { if (!quiet) toast(e.message); }
+}
+
+function go(day) { anchor = day; data = { entries: [], shifts: [], moods: {}, spend: {} }; draw(); load(); }
+
+function shift(n) {
+  if (view === "week") return go(addDays(anchor, 7 * n));
+  const m = addMonths(anchor.slice(0, 7), n);
+  go(m === today().slice(0, 7) ? today() : `${m}-01`);
+}
+
+function draw() {
+  const [start, end] = range();
+  const title = view === "month" ? monthName(anchor.slice(0, 7))
+    : `${fmt(start, { day: "numeric", month: "short" })} – ${fmt(end, { day: "numeric", month: "short", year: "numeric" })}`;
+  const tab = (v, label) => h("button", { "aria-pressed": String(view === v), onclick: () => { view = v; go(anchor); } }, label);
+  grid = h("div", { class: `grid ${view}` });
+  root.replaceChildren(
+    h("header", { class: "bar" },
+      h("h1", {}, title),
+      h("div", { class: "group" },
+        h("button", { "aria-label": "Precedente", onclick: () => shift(-1) }, "‹"),
+        h("button", { onclick: () => go(today()) }, "Oggi"),
+        h("button", { "aria-label": "Successivo", onclick: () => shift(1) }, "›")),
+      h("div", { class: "group" }, tab("month", "Mese"), tab("week", "Settimana")),
+      h("button", { onclick: openSearch }, "Cerca")),
+    h("div", { class: "weekdays", "aria-hidden": "true" }, ["Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom"].map((d) => h("span", {}, d))),
+    grid);
+  drawGrid();
+}
+
+const entriesOf = (day) => data.entries.filter((e) => e.date === day);
+
+function drawGrid() {
+  const [start, end] = range(), cells = [];
+  for (let d = start; d <= end; d = addDays(d, 1)) cells.push(cell(d));
+  grid.replaceChildren(...cells);
+  fit();
+}
+
+function cell(day) {
+  const mood = data.moods[day], cents = data.spend[day], past = day <= today();
+  const other = view === "month" && day.slice(0, 7) !== anchor.slice(0, 7);
+  return h("section", {
+    class: `cell${other ? " other" : ""}${day === today() ? " today" : ""}`, "data-day": day,
+    onclick: (e) => { if (!e.target.closest("button, .entry")) openPanel(day); },
+  },
+    h("div", { class: "cell-head" },
+      h("button", { class: "num", "aria-label": `Apri ${dayName(day)}`, onclick: () => openPanel(day) },
+        h("span", { class: "wd" }, fmt(day, { weekday: "short" })), h("b", {}, String(+day.slice(8)))),
+      (cents || past) && h("button", { class: `spend${cents ? "" : " empty"}`, "aria-label": cents ? `Spese ${money(cents)}` : "Aggiungi spesa",
+        onclick: () => openPanel(day, null, "spend") }, cents ? moneyShort(cents) : "€"),
+      (mood || past) && h("button", { class: `mood${mood ? "" : " empty"}`, "aria-label": mood ? `Umore: ${MOODS[mood.score][1]}` : "Segna l'umore",
+        onclick: () => openPanel(day, null, "mood") }, mood ? MOODS[mood.score][0] : "☺")),
+    data.shifts.filter((s) => s.date === day).map((s) => h("button", { class: "shift-tag", "aria-label": `${s.label} ${s.start}–${s.end}`,
+      onclick: () => { location.hash = `giorno/${day}`; } }, `${s.icon} ${s.start}–${s.end}`)),
+    h("div", { class: "list" }, entriesOf(day).map((e) => entryRow(e, () => openPanel(day, e)))),
+    h("button", { class: "more", hidden: true, onclick: () => openPanel(day, null, "none") }));
+}
+
+function entryRow(e, onopen) {
+  const row = h("div", { class: `entry c-${e.color}${e.shared ? " shared" : ""}${e.done ? " done" : ""}` },
+    e.kind === "todo" && h("button", { class: "check", role: "checkbox", "aria-checked": String(e.done), "aria-label": `Fatto: ${e.title}`,
+      onclick: (ev) => { ev.stopPropagation(); toggle(e); } }),
+    h("button", { class: "text", onclick: onopen, title: e.shared && e.owner ? `Condiviso da ${e.owner}` : null },
+      e.time && h("time", {}, e.time), e.shared && h("span", { class: "sr" }, "Condiviso: "), e.title,
+      e.recur !== "none" && h("span", { class: "rep", "aria-label": "si ripete" }, " ↻")));
+  row.addEventListener("pointerdown", (ev) => startDrag(ev, e, row));
+  return row;
+}
+
+/** Nasconde le voci che non stanno nella casella e mostra "+N". */
+function fit() {
+  const phone = innerWidth < 700;
+  const sizes = [...grid.children].map((c) => c.querySelector(".list").clientHeight + (c.querySelector(".more").hidden ? 0 : ROW));
+  [...grid.children].forEach((c, i) => {
+    const rows = [...c.querySelectorAll(".entry")], more = c.querySelector(".more");
+    let room = phone ? Infinity : Math.floor(sizes[i] / ROW);
+    if (rows.length > room) room = Math.max(0, room - 1);
+    rows.forEach((r, n) => { r.hidden = n >= room; });
+    more.hidden = rows.length <= room;
+    more.textContent = `+${rows.length - room}`;
+    more.setAttribute("aria-label", `Mostra altre ${rows.length - room} voci`);
+  });
+}
+
+async function toggle(e) {
+  e.done = !e.done;
+  drawGrid();
+  panel?.refresh();
+  await attempt(() => api("PATCH", `/api/entries/${e.id}`, { done: e.done, occurrence: e.date }));
+  load(true);
+}
+
+// ---------------------------------------------------------------- trascinamento
+// Dito e Apple Pencil: tieni premuto e sposta. Mouse: trascina subito.
+let drag = null;
+
+function startDrag(ev, entry, row) {
+  if (ev.button || drag || ev.target.closest(".check") || row.closest(".panel")) return;
+  const d = drag = { entry, row, x: ev.clientX, y: ev.clientY, on: false, over: null, ghost: null };
+  const begin = () => {
+    d.on = true;
+    d.ghost = row.cloneNode(true);
+    d.ghost.classList.add("ghost");
+    d.ghost.style.width = `${row.offsetWidth}px`;
+    document.body.append(d.ghost);
+    row.classList.add("dragging");
+    place(d.x, d.y);
+  };
+  const place = (x, y) => {
+    d.ghost.style.transform = `translate(${x - 20}px, ${y - 34}px)`;
+    const over = document.elementFromPoint(x, y)?.closest(".cell") || null;
+    if (over !== d.over) { d.over?.classList.remove("drop"); over?.classList.add("drop"); d.over = over; }
+  };
+  const hold = ev.pointerType === "mouse" ? null : setTimeout(begin, 350);
+  const move = (e) => {
+    const far = Math.hypot(e.clientX - d.x, e.clientY - d.y);
+    if (!d.on) {
+      if (hold === null && far > 5) begin();
+      else if (far > 10) return end();
+      else return;
+    }
+    place(e.clientX, e.clientY);
+  };
+  const stopScroll = (e) => { if (d.on) e.preventDefault(); };
+  const drop = () => {
+    const day = d.over?.dataset.day, moved = d.on && day && day !== entry.date;
+    if (d.on) addEventListener("click", (e) => { e.stopPropagation(); e.preventDefault(); }, { capture: true, once: true });
+    if (d.on) setTimeout(() => dispatchEvent(new Event("click")), 0); // se il browser non genera il click
+    end();
+    if (moved) moveEntry(entry, day);
+  };
+  const end = () => {
+    clearTimeout(hold);
+    d.ghost?.remove();
+    d.over?.classList.remove("drop");
+    row.classList.remove("dragging");
+    removeEventListener("pointermove", move);
+    removeEventListener("pointerup", drop);
+    removeEventListener("pointercancel", end);
+    removeEventListener("touchmove", stopScroll);
+    drag = null;
+  };
+  addEventListener("pointermove", move);
+  addEventListener("pointerup", drop);
+  addEventListener("pointercancel", end);
+  addEventListener("touchmove", stopScroll, { passive: false });
+}
+
+async function moveEntry(entry, day) {
+  const from = entry.date;
+  entry.date = day;
+  drawGrid();
+  const res = await attempt(() => api("PATCH", `/api/entries/${entry.id}`, { date: day, occurrence: from }));
+  if (res) toast(`Spostato a ${dayName(day).toLowerCase()}`);
+  load(true);
+}
+
+// ---------------------------------------------------------------- casella ingrandita
+function openPanel(day, entry = null, focus = "text") {
+  panel?.finish();
+  const cellEl = grid.querySelector(`[data-day="${day}"]`);
+  const fresh = () => ({ kind: lastKind, shared: false, color: "none", recur: "none", recur_until: null, date: day });
+  const textOf = (e) => (e.time ? `${e.time} ` : "") + e.title;
+  let edit = null, draft = fresh();
+
+  const list = h("div", { class: "panel-list" });
+  const input = h("input", { class: "write", type: "text", maxlength: 300, enterkeyhint: "done", autocomplete: "off",
+    "aria-label": "Scrivi impegno o cosa da fare",
+    onkeydown: (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); commit(); } } });
+  const tools = h("div", { class: "tools" });
+  const amount = h("input", { type: "text", inputmode: "decimal", placeholder: "0,00", "aria-label": "Importo in euro",
+    onkeydown: (e) => { if (e.key === "Enter") commitSpend(); } });
+  const category = select(me.categories.map((c) => [c, c]), localStorage.lastCategory || me.categories[0], { "aria-label": "Categoria" });
+  const what = h("input", { type: "text", placeholder: "Nota", maxlength: 200, "aria-label": "Nota della spesa",
+    onkeydown: (e) => { if (e.key === "Enter") commitSpend(); } });
+  const spent = h("span", {});
+  const faces = h("div", { class: "faces" });
+  const moodNote = h("input", { type: "text", maxlength: 500, placeholder: "Una nota sulla giornata", "aria-label": "Nota sull'umore",
+    value: data.moods[day]?.note || "", onchange: () => commitMood() });
+
+  const el = h("div", { class: "panel", role: "dialog", "aria-label": dayName(day) },
+    h("header", {}, h("h2", {}, dayName(day)), h("a", { href: `#giorno/${day}` }, "Apri giornata"), h("button", { class: "close", "aria-label": "Chiudi", onclick: () => finish() }, "×")),
+    list, input, tools,
+    h("div", { class: "panel-row" }, h("h3", {}, "Umore"), faces, moodNote),
+    h("div", { class: "panel-row" }, h("h3", {}, "Spese ", spent),
+      h("div", { class: "spend-form" }, amount, category, what, h("button", { "aria-label": "Aggiungi spesa", onclick: () => commitSpend() }, "+"))));
+
+  function load_(e) {
+    edit = e;
+    draft = e ? { kind: e.kind, shared: e.shared, color: e.color, recur: e.recur, recur_until: e.recur_until, date: e.date } : fresh();
+    input.value = e ? textOf(e) : "";
+    drawList(); drawTools(); place();
+  }
+  function drawList() {
+    list.replaceChildren(...entriesOf(day).map((e) => {
+      const row = entryRow(e, async () => { if (edit?.id === e.id) return; input.focus(); commit(); load_(e); });
+      if (edit?.id === e.id) row.classList.add("editing");
+      return row;
+    }));
+  }
+  function drawTools() {
+    const keep = (e) => e.preventDefault(); // i pulsanti non chiudono la tastiera
+    const set = (change) => { Object.assign(draft, change); drawTools(); place(); };
+    const toggleBtn = (label, on, change, extra) => h("button", { "aria-pressed": String(on), onpointerdown: keep, onmousedown: keep,
+      onclick: () => set(change), ...extra }, label);
+    input.placeholder = draft.kind === "todo" ? "Scrivi una cosa da fare" : "Es. 15:30 dentista";
+    tools.replaceChildren(...[
+      h("div", { class: "group" },
+        toggleBtn("Impegno", draft.kind === "event", { kind: "event" }), toggleBtn("Da fare", draft.kind === "todo", { kind: "todo" })),
+      toggleBtn("Condiviso", draft.shared, { shared: !draft.shared }, { disabled: !!edit && !edit.mine, class: "share" }),
+      !draft.shared && h("div", { class: "colors", role: "group", "aria-label": "Colore" },
+        COLORS.map(([c, name]) => toggleBtn("", draft.color === c, { color: c }, { class: `dot c-${c}`, "aria-label": name, title: name })),
+        h("span", { class: "muted" }, COLORS.find(([c]) => c === draft.color)[1])),
+      select(RECUR, draft.recur, { "aria-label": "Ripetizione", onchange: (e) => set({ recur: e.target.value }) }),
+      draft.recur !== "none" && h("label", {}, "fino al ", h("input", { type: "date", min: day, value: draft.recur_until || "",
+        onchange: (e) => { draft.recur_until = e.target.value || null; } })),
+      edit && h("label", {}, "Sposta al ", h("input", { type: "date", value: draft.date,
+        onchange: (e) => { if (e.target.value) draft.date = e.target.value; } })),
+      edit && edit.recur !== "none" && h("p", { class: "muted" }, "Testo e colore cambiano in tutte le ripetizioni. Spunta e spostamento solo in questa."),
+      h("div", { class: "actions" },
+        edit && h("button", { class: "danger", onclick: () => remove(edit, edit.recur !== "none") }, edit.recur !== "none" ? "Elimina questa" : "Elimina"),
+        edit && edit.recur !== "none" && h("button", { class: "danger", onclick: () => confirm("Eliminare tutte le ripetizioni, anche quelle passate?") && remove(edit, false) }, "Elimina tutte"),
+        h("button", { class: "primary", onpointerdown: keep, onmousedown: keep, onclick: () => commit() }, edit ? "Salva" : "Aggiungi")),
+    ].filter(Boolean));
+  }
+  function drawExtra() {
+    const mood = data.moods[day];
+    faces.replaceChildren(...MOODS.slice(1).map(([face, name], i) => h("button", { "aria-label": name, title: name,
+      "aria-pressed": String(mood?.score === i + 1), onclick: () => pickMood(i + 1) }, face)));
+    moodNote.hidden = !mood;
+    spent.textContent = data.spend[day] ? money(data.spend[day]) : "";
+  }
+
+  /** Salva quanto scritto. Se la rete non risponde il testo non va perso: si può riprovare. */
+  function commit(leaving) {
+    const text = input.value.trim(), e = edit, d = { ...draft };
+    if (!text) { if (e) load_(null); return; }
+    let send;
+    if (e) {
+      const body = {};
+      if (text !== textOf(e)) body.text = text;
+      for (const k of ["kind", "shared", "color", "recur", "recur_until", "date"]) if (d[k] !== e[k]) body[k] = d[k];
+      if (body.recur === "none") delete body.recur_until;
+      if (Object.keys(body).length) send = () => api("PATCH", `/api/entries/${e.id}`, { ...body, occurrence: e.date }, { keepalive: true });
+    } else {
+      lastKind = d.kind;
+      if (d.recur === "none") d.recur_until = null;
+      send = () => api("POST", "/api/entries", { ...d, text }, { keepalive: true });
+    }
+    load_(null);
+    if (send) save(send, text, leaving);
+  }
+  function commitSpend() {
+    if (!amount.value.trim()) return;
+    const cents = parseMoney(amount.value);
+    if (!cents) { toast(`Importo non valido: «${amount.value}»`); return; }
+    const body = { date: day, amount_cents: cents, category: category.value, note: what.value.trim() };
+    localStorage.lastCategory = category.value;
+    amount.value = what.value = "";
+    save(() => api("POST", "/api/expenses", body, { keepalive: true }), money(cents));
+  }
+  function pickMood(score) {
+    if (data.moods[day]?.score === score) {
+      delete data.moods[day];
+      moodNote.value = "";
+      save(() => api("DELETE", `/api/moods/${day}`), "umore");
+    } else {
+      data.moods[day] = { score, note: moodNote.value.trim() };
+      save(() => api("PUT", `/api/moods/${day}`, { score, note: moodNote.value.trim() }), "umore");
+    }
+    drawExtra(); drawGrid(); place();
+  }
+  function commitMood() {
+    const mood = data.moods[day], note = moodNote.value.trim();
+    if (!mood || mood.note === note) return;
+    mood.note = note;
+    save(() => api("PUT", `/api/moods/${day}`, { score: mood.score, note }, { keepalive: true }), note);
+  }
+  const outside = (e) => { if (!el.contains(e.target) && !e.target.closest("#toast")) finish(); };
+  const escape = (e) => { if (e.key === "Escape") finish(); };
+  function finish() {
+    if (panel?.el !== el) return;
+    commit(); commitSpend(); commitMood();
+    panel = null;
+    el.remove();
+    cellEl?.classList.remove("open");
+    document.removeEventListener("pointerdown", outside, true);
+    document.removeEventListener("keydown", escape);
+    visualViewport?.removeEventListener("resize", place);
+    visualViewport?.removeEventListener("scroll", place);
+  }
+  /** Accanto alla casella, sempre nella parte visibile sopra la tastiera dell'iPad. */
+  function place() {
+    const vv = visualViewport, box = grid.querySelector(`[data-day="${day}"]`)?.getBoundingClientRect();
+    const top0 = (vv?.offsetTop || 0) + 8, left0 = (vv?.offsetLeft || 0) + 8;
+    const height = (vv?.height || innerHeight) - 16, width = (vv?.width || innerWidth) - 16;
+    el.style.maxHeight = `${height}px`;
+    const at = box || { left: 0, top: 0, width: 0 };
+    el.style.left = `${Math.max(left0, Math.min(at.left + at.width / 2 - el.offsetWidth / 2, left0 + width - el.offsetWidth))}px`;
+    el.style.top = `${Math.max(top0, Math.min(at.top - 4, top0 + height - el.offsetHeight))}px`;
+  }
+
+  document.body.append(el);
+  panel = { el, finish, commit, refresh: () => { drawList(); drawExtra(); place(); } };
+  drawExtra();
+  load_(entry);
+  if (focus === "text") input.focus({ preventScroll: true });
+  if (focus === "spend") amount.focus({ preventScroll: true });
+  document.addEventListener("pointerdown", outside, true);
+  document.addEventListener("keydown", escape);
+  visualViewport?.addEventListener("resize", place);
+  visualViewport?.addEventListener("scroll", place);
+
+  async function remove(e, onlyThis) {
+    load_(null);
+    const ok = await attempt(async () => { await api("DELETE", `/api/entries/${e.id}${onlyThis ? `?occurrence=${e.date}` : ""}`); return true; });
+    if (ok && e.recur === "none") toast("Voce eliminata", () => save(async () => {
+      const { id } = await api("POST", "/api/entries", { text: textOf(e), date: e.date, kind: e.kind, shared: e.shared, color: e.color });
+      if (e.done) await api("PATCH", `/api/entries/${id}`, { done: true });
+    }, e.title), "Annulla");
+    load(true);
+  }
+}
+
+async function save(send, label) {
+  try {
+    await send();
+  } catch (e) {
+    toast(`Non salvato: «${label}». ${e.message}`, () => save(send, label), "Riprova", true);
+    return;
+  }
+  load(true);
+}
+
+// ---------------------------------------------------------------- ricerca
+function openSearch() {
+  const results = h("div", { class: "results" });
+  let timer;
+  const el = h("dialog", { class: "search", onclose: () => el.remove() },
+    h("div", { class: "bar" },
+      h("input", { type: "search", placeholder: "Cerca tra impegni e cose da fare", "aria-label": "Cerca", oninput: (e) => {
+        clearTimeout(timer);
+        const q = e.target.value.trim();
+        timer = setTimeout(() => attempt(async () => {
+          const found = q.length < 2 ? [] : await api("GET", `/api/search?q=${encodeURIComponent(q)}`);
+          results.replaceChildren(...found.map((r) => h("button", { onclick: () => { el.close(); view = "month"; go(r.date); } },
+            h("span", {}, r.title), h("span", { class: "muted" }, fmt(r.date, { day: "numeric", month: "short", year: "numeric" }), r.time && ` ${r.time}`))));
+          if (q.length >= 2 && !found.length) results.replaceChildren(h("p", { class: "muted" }, "Nessun risultato"));
+        }), 250);
+      } }),
+      h("button", { onclick: () => el.close() }, "Chiudi")),
+    results);
+  document.body.append(el);
+  el.showModal();
+}

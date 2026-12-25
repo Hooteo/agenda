@@ -1,0 +1,200 @@
+import sqlite3
+from datetime import datetime
+
+from . import config
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY,
+  google_sub TEXT UNIQUE NOT NULL,
+  email TEXT UNIQUE NOT NULL,
+  name TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS invites (
+  email TEXT PRIMARY KEY,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS entries (
+  id INTEGER PRIMARY KEY,
+  owner_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  shared INTEGER NOT NULL DEFAULT 0,
+  date TEXT NOT NULL,
+  time TEXT,
+  title TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'event',
+  done INTEGER NOT NULL DEFAULT 0,
+  color TEXT NOT NULL DEFAULT 'none',
+  recur TEXT NOT NULL DEFAULT 'none',
+  recur_until TEXT
+);
+CREATE INDEX IF NOT EXISTS entries_date ON entries(date);
+CREATE TABLE IF NOT EXISTS entry_exceptions (
+  entry_id INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+  date TEXT NOT NULL,
+  skipped INTEGER NOT NULL DEFAULT 0,
+  done INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (entry_id, date)
+);
+CREATE TABLE IF NOT EXISTS moods (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  date TEXT NOT NULL,
+  score INTEGER NOT NULL CHECK (score BETWEEN 1 AND 5),
+  note TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (user_id, date)
+);
+CREATE TABLE IF NOT EXISTS recurring_expenses (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  day INTEGER NOT NULL CHECK (day BETWEEN 1 AND 31),
+  amount_cents INTEGER NOT NULL,
+  category TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  next_month TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS expenses (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  date TEXT NOT NULL,
+  amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+  category TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS expenses_user_date ON expenses(user_id, date);
+CREATE TABLE IF NOT EXISTS budgets (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  category TEXT NOT NULL,
+  amount_cents INTEGER NOT NULL,
+  PRIMARY KEY (user_id, category)
+);
+CREATE TABLE IF NOT EXISTS media (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  type TEXT NOT NULL,
+  title TEXT NOT NULL,
+  creator TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'todo',
+  favorite INTEGER NOT NULL DEFAULT 0,
+  rating INTEGER,
+  season INTEGER,
+  episode INTEGER,
+  finished_on TEXT,
+  notes TEXT NOT NULL DEFAULT ''
+);
+-- Testi liberi delle pagine: period è un giorno, un mese o un anno.
+CREATE TABLE IF NOT EXISTS pages (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  period TEXT NOT NULL,
+  field TEXT NOT NULL,
+  body TEXT NOT NULL,
+  PRIMARY KEY (user_id, period, field)
+);
+CREATE TABLE IF NOT EXISTS shifts (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  date TEXT NOT NULL,
+  start TEXT NOT NULL,
+  "end" TEXT NOT NULL,
+  label TEXT NOT NULL,
+  icon TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS shifts_user_date ON shifts(user_id, date);
+CREATE TABLE IF NOT EXISTS goals (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  period TEXT NOT NULL,
+  area TEXT NOT NULL,
+  text TEXT NOT NULL,
+  done INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS places (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  city TEXT NOT NULL DEFAULT '',
+  visited INTEGER NOT NULL DEFAULT 0,
+  favorite INTEGER NOT NULL DEFAULT 0,
+  summer INTEGER NOT NULL DEFAULT 0,
+  notes TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS plans (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  title TEXT NOT NULL,
+  place TEXT NOT NULL DEFAULT '',
+  date_from TEXT,
+  date_to TEXT,
+  budget_cents INTEGER,
+  notes TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS plan_items (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  plan_id INTEGER NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
+  section TEXT NOT NULL,
+  text TEXT NOT NULL,
+  done INTEGER NOT NULL DEFAULT 0
+);
+-- Il contenuto dei file sta in DATA_DIR/files, con l'id come nome.
+CREATE TABLE IF NOT EXISTS files (
+  id TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  mime TEXT NOT NULL,
+  month TEXT
+);
+CREATE TABLE IF NOT EXISTS board_items (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  file_id TEXT REFERENCES files(id) ON DELETE CASCADE,
+  text TEXT NOT NULL DEFAULT '',
+  x REAL NOT NULL,
+  y REAL NOT NULL,
+  w REAL NOT NULL
+);
+"""
+
+
+def connect() -> sqlite3.Connection:
+    con = sqlite3.connect(config.DB_PATH, check_same_thread=False, timeout=10)
+    con.row_factory = sqlite3.Row
+    con.execute("PRAGMA foreign_keys = ON")
+    return con
+
+
+def init() -> None:
+    con = connect()
+    con.execute("PRAGMA journal_mode = WAL")
+    con.executescript(SCHEMA)
+    con.close()
+
+
+def get_db():
+    """Una connessione per richiesta: commit se va a buon fine, rollback se c'è un errore."""
+    con = connect()
+    try:
+        yield con
+        con.commit()
+    except BaseException:
+        con.rollback()
+        raise
+    finally:
+        con.close()
+
+
+def backup():
+    """Copia coerente del database, sicura anche con l'app accesa. Tiene le ultime BACKUP_KEEP."""
+    folder = config.DATA_DIR / "backups"
+    folder.mkdir(exist_ok=True)
+    target = folder / f"agenda-{datetime.now():%Y%m%d-%H%M%S}.db"
+    src, dst = connect(), sqlite3.connect(target)
+    try:
+        src.backup(dst)
+    finally:
+        dst.close()
+        src.close()
+    for old in sorted(folder.glob("agenda-*.db"))[:-config.BACKUP_KEEP]:
+        old.unlink()
+    return target

@@ -1,0 +1,63 @@
+from test_app import A, ADMIN, B, JAN
+
+from app.files import file_path
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 50
+
+
+def test_testi_delle_pagine(people):
+    c = people(A)
+    assert c.put("/api/pages/2027-01-05/lunch", json={"body": "riso"}).status_code == 200
+    c.put("/api/pages/2027-01-05/lunch", json={"body": "pasta"})
+    c.put("/api/pages/2027-01/horoscope", json={"body": "bene"})
+    assert c.get("/api/pages/2027-01-05").json() == {"lunch": "pasta"}
+    assert people(B).get("/api/pages/2027-01-05").json() == {}
+    assert c.put("/api/pages/2027-01/lunch", json={"body": "x"}).status_code == 404
+    assert c.get("/api/pages/2027-13").status_code == 422
+    assert c.get("/api/pages/2027-02-30").status_code == 422
+
+
+def test_turni(people):
+    c = people(A)
+    s = {"date": "2027-01-05", "start": "08:00", "end": "13:00", "label": "Ambulatorio", "icon": "🏥"}
+    i = c.post("/api/shifts", json=s).json()["id"]
+    assert c.put(f"/api/shifts/{i}", json={**s, "end": "14:00"}).status_code == 200
+    assert c.get("/api/calendar", params=JAN).json()["shifts"] == [{"id": i, **s, "end": "14:00"}]
+    assert people(B).get("/api/calendar", params=JAN).json()["shifts"] == []
+    assert c.post("/api/shifts", json={**s, "end": "25:00"}).status_code == 422
+
+
+def test_dati_separati_in_ogni_elenco(people):
+    a, b = people(A), people(B)
+    plan = a.post("/api/plans", json={"kind": "trip", "title": "Lisbona"}).json()["id"]
+    bodies = {"goals": {"period": "2027", "area": "personal", "text": "leggere"}, "places": {"name": "Da Gino"},
+              "plan-items": {"plan_id": plan, "section": "Valigia", "text": "passaporto"},
+              "board": {"text": "coraggio", "x": 0, "y": 0, "w": 0.3}}
+    for path, body in bodies.items():
+        i = a.post(f"/api/{path}", json=body).json()["id"]
+        assert a.put(f"/api/{path}/{i}", json=body).status_code == 200
+        assert b.get(f"/api/{path}").json() == []
+        assert b.put(f"/api/{path}/{i}", json=body).status_code == 404
+        assert b.delete(f"/api/{path}/{i}").status_code == 404
+    assert b.post("/api/plan-items", json=bodies["plan-items"]).status_code == 404
+    assert a.delete(f"/api/plans/{plan}").status_code == 204
+    assert a.get("/api/plan-items").json() == []
+
+
+def test_file(people):
+    a, b, admin = people(A), people(B), people(ADMIN)
+    up = lambda data, **q: a.post("/api/files", params={"name": "scheda.png", **q}, content=data)
+    f = up(PNG, month="2027-01").json()["id"]
+    assert a.get(f"/api/files/{f}").content == PNG
+    assert a.get(f"/api/files/{f}").headers["content-type"] == "image/png"
+    assert [x["id"] for x in a.get("/api/files", params={"month": "2027-01"}).json()] == [f]
+    assert b.get(f"/api/files/{f}").status_code == 404
+    assert b.post("/api/board", json={"file_id": f, "x": 0, "y": 0, "w": 0.3}).status_code == 404
+    assert up(b"<script>alert(1)</script>").status_code == 415
+    assert up(PNG + b"0" * 15 * 1024 * 1024).status_code == 413
+    board = up(PNG).json()["id"]
+    a.post("/api/board", json={"file_id": board, "x": 0, "y": 0, "w": 0.3})
+    assert a.delete(f"/api/files/{board}").status_code == 204
+    assert a.get("/api/board").json() == [] and not file_path(board).exists()
+    admin.delete(f"/api/admin/people/{A}", params={"delete_data": True})
+    assert not file_path(f).exists()

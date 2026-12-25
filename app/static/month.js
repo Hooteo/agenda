@@ -1,0 +1,68 @@
+import { h, api, attempt, toast, today, fmt, money, monthNav, pageField, upload, MOODS } from "./util.js";
+import { moodChart } from "./charts.js";
+import { goalList } from "./goals.js";
+import { stat } from "./expenses.js";
+
+const num = (v) => v.toLocaleString("it-IT", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+export function mount(root, me, param) {
+  const month = /^\d{4}-\d\d$/.test(param || "") ? param : today().slice(0, 7);
+  const head = monthNav(month, (m) => { location.hash = `mese/${m}`; });
+  let gone = false;
+
+  function workout() {
+    const box = h("div", { class: "fill" });
+    const load = async () => {
+      const files = await api("GET", `/api/files?month=${month}`);
+      const input = h("input", { type: "file", accept: "application/pdf,image/jpeg,image/png,image/webp", hidden: true, onchange: () => attempt(async () => {
+        if (!input.files[0]) return;
+        toast("Caricamento in corso…");
+        await upload(input.files[0], month);
+        toast("Scheda caricata");
+        load();
+      }) });
+      box.replaceChildren(...files.map((f) => h("div", { class: "workout" },
+        f.mime.startsWith("image/") && h("a", { href: `/api/files/${f.id}`, target: "_blank" }, h("img", { src: `/api/files/${f.id}`, alt: f.name })),
+        h("div", { class: "row" }, h("a", { class: "grow", href: `/api/files/${f.id}`, target: "_blank" }, f.name),
+          h("button", { class: "danger", onclick: () => confirm("Eliminare questa scheda?") && attempt(async () => { await api("DELETE", `/api/files/${f.id}`); load(); }) }, "Elimina")))),
+      input, h("button", { onclick: () => input.click() }, files.length ? "Carica un'altra scheda" : "Carica scheda (PDF o foto)"));
+    };
+    attempt(load);
+    return box;
+  }
+
+  attempt(async () => {
+    const [page, exp, mood] = await Promise.all([api("GET", `/api/pages/${month}`), api("GET", `/api/expenses?month=${month}`), api("GET", `/api/moods?month=${month}`)]);
+    if (gone) return;
+    const total = exp.items.reduce((t, x) => t + x.amount_cents, 0), byCat = {};
+    for (const x of exp.items) byCat[x.category] = (byCat[x.category] || 0) + x.amount_cents;
+    const avg = mood.items.length ? mood.items.reduce((t, m) => t + m.score, 0) / mood.items.length : null;
+    root.replaceChildren(head, h("div", { class: "page wide" },
+      h("div", { class: "stats" },
+        stat("Spese del mese", money(total), `mese precedente: ${money(exp.prev_total)}`),
+        stat("Umore medio", avg ? `${num(avg)} su 5` : "–", mood.prev_avg ? `mese precedente: ${num(mood.prev_avg)}` : "nessun confronto col mese precedente"),
+        stat("Giorni con umore segnato", String(mood.items.length), `giorni buoni (4 o 5): ${mood.items.filter((m) => m.score > 3).length}`)),
+      h("div", { class: "pair" },
+        h("section", { class: "card" }, h("h2", {}, "Obiettivi del mese"), goalList(month, "", "Nuovo obiettivo")),
+        h("section", { class: "card" }, h("h2", {}, "Cose preferite del mese"), pageField("textarea", month, "favorites", page.favorites, { rows: 6, "aria-label": "Cose preferite del mese", placeholder: "Un momento, una canzone, un piatto…" }))),
+      h("section", { class: "card" }, h("h2", {}, "Andamento dell'umore"),
+        mood.items.length ? [moodChart(month, mood.items),
+          h("details", { class: "fill" }, h("summary", {}, "Vedi giorno per giorno"), h("div", { class: "rows" }, mood.items.map((m) => h("div", { class: "row" },
+            h("span", { class: "muted when" }, fmt(m.date, { weekday: "short", day: "numeric" })), h("span", {}, MOODS[m.score][0]),
+            h("span", { class: "grow" }, MOODS[m.score][1], m.note && h("span", { class: "muted" }, ` · ${m.note}`))))))]
+          : h("p", { class: "muted" }, "Segna l'umore dal calendario o dalla pagina del giorno: qui comparirà il grafico.")),
+      h("section", { class: "card" }, h("h2", {}, "Spese"),
+        exp.items.length ? [
+          h("p", {}, Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([c, v], i) => [i > 0 && " · ", `${c} `, h("b", {}, money(v))])),
+          h("div", { class: "rows scroll" }, exp.items.map((x) => h("div", { class: "row" },
+            h("span", { class: "muted when" }, fmt(x.date, { weekday: "short", day: "numeric" })),
+            h("span", { class: "grow" }, x.category, x.note && h("span", { class: "muted" }, ` · ${x.note}`)), h("b", {}, money(x.amount_cents)))))]
+          : h("p", { class: "muted" }, "Nessuna spesa in questo mese."),
+        h("a", { href: `#spese/${month}` }, "Aggiungi o modifica le spese")),
+      h("div", { class: "pair" },
+        h("section", { class: "card" }, h("h2", {}, "Scheda di allenamento"), workout()),
+        h("section", { class: "card" }, h("h2", {}, "Oroscopo del mese"), pageField("textarea", month, "horoscope", page.horoscope, { rows: 8, "aria-label": "Oroscopo del mese", placeholder: "Scrivi o incolla qui l'oroscopo del mese" })))));
+  });
+  root.replaceChildren(head);
+  return () => { gone = true; };
+}
