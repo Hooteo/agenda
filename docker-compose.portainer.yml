@@ -1,0 +1,21 @@
+# Per Portainer: Stacks > Add stack > Repository. I valori si inseriscono in "Environment variables".
+services:
+  agenda:
+    build: .
+    pull_policy: build  # ricostruisce l'immagine a ogni aggiornamento dello stack
+    restart: unless-stopped
+    environment:
+      BASE_URL: ${BASE_URL:?manca BASE_URL}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?manca GOOGLE_CLIENT_ID}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?manca GOOGLE_CLIENT_SECRET}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:?manca ADMIN_EMAILS}
+      TZ: ${TZ:-Europe/Rome}
+      BACKUP_KEEP: ${BACKUP_KEEP:-14}
+    ports:
+      # Aperta sulla rete del server, così la raggiunge anche un proxy in un altro container
+      - "${BIND:-0.0.0.0}:${PORT:-8000}:8000"
+    volumes:
+      - agenda-data:/data
+
+volumes:
+  agenda-data:

@@ -30,6 +30,13 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v5
+      - name: Controlla i file compose
+        run: |
+          cp .env.example .env
+          docker compose config -q
+          BASE_URL=https://x.example GOOGLE_CLIENT_ID=x GOOGLE_CLIENT_SECRET=x ADMIN_EMAILS=x@x.example \
+            docker compose --env-file /dev/null -f docker-compose.portainer.yml config -q
+          rm .env
       - name: Costruisce e avvia il container
         run: |
           docker build -t agenda .

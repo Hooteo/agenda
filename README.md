@@ -32,7 +32,7 @@ docker compose up -d --build
 
 Google accetta solo indirizzi `https://` con un dominio (oppure `localhost`), quindi l'indirizzo IP di casa non basta. Due possibilità:
 
-- **Hai già un reverse proxy** (Nginx Proxy Manager, Traefik, Caddy…): puntalo a `127.0.0.1:8000`. Se gira su un'altra macchina imposta anche `BIND=0.0.0.0` nel file `.env`.
+- **Hai già un reverse proxy** (Nginx Proxy Manager, Traefik, Caddy…): puntalo a `127.0.0.1:8000`. Se gira in un container o su un'altra macchina imposta anche `BIND=0.0.0.0` nel file `.env`.
 - **Non ce l'hai**: fai puntare il dominio al server, apri le porte 80 e 443, compila `DOMAIN` e usa il Caddy incluso, che ottiene da solo il certificato.
 
 ### 2. Credenziali Google
@@ -54,6 +54,15 @@ docker compose --profile https up -d --build  # con il Caddy incluso
 ```
 
 Entra con l'indirizzo indicato in `ADMIN_EMAILS` e invita gli altri da **Impostazioni › Persone**. Chi non è invitato non può entrare.
+
+### Con Portainer
+
+Al posto del passaggio 3, su un ambiente Docker standalone (non Swarm):
+
+1. Se il repository è privato, crea su GitHub un token *fine-grained* limitato a questo repository, con il solo permesso **Contents: Read-only**.
+2. In Portainer: **Stacks › Add stack › Repository**. Inserisci l'indirizzo del repository, `refs/heads/main` come riferimento e `docker-compose.portainer.yml` come percorso del compose. Per un repository privato attiva l'autenticazione con utente GitHub e token.
+3. In **Environment variables** aggiungi `BASE_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` e `ADMIN_EMAILS`. Facoltativa: `PORT`, se la 8000 è già occupata.
+4. Avvia con **Deploy the stack** e punta il reverse proxy a `http://IP-DEL-SERVER:8000`. Non aprire quella porta verso Internet.
 
 ### 4. Sull'iPad
 
