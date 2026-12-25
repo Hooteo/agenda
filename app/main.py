@@ -1,10 +1,11 @@
 import asyncio
+import hashlib
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -12,6 +13,11 @@ from . import api, auth, config, db, files, pages
 
 log = logging.getLogger("agenda")
 STATIC = Path(__file__).parent / "static"
+# L'interfaccia sta sotto un indirizzo che cambia a ogni versione: così browser e proxy
+# (Cloudflare compreso) non possono mostrare file vecchi dopo un aggiornamento.
+VERSION = hashlib.sha256(b"".join(f.read_bytes() for f in sorted(STATIC.iterdir()))).hexdigest()[:12]
+ASSETS = f"/static/{VERSION}"
+INDEX = (STATIC / "index.html").read_text(encoding="utf-8").replace("/static/", f"{ASSETS}/")
 
 
 async def daily_backup():
@@ -48,7 +54,11 @@ async def protect(request: Request, call_next):
     h["Referrer-Policy"] = "same-origin"
     if config.IS_HTTPS:
         h["Strict-Transport-Security"] = "max-age=31536000"
-    h["Cache-Control"] = "no-store" if request.url.path.startswith(("/api", "/auth")) else "no-cache"
+    path = request.url.path
+    if path.startswith(ASSETS) and response.status_code == 200:
+        h["Cache-Control"] = "public, max-age=31536000, immutable"
+    else:
+        h["Cache-Control"] = "no-store" if path.startswith(("/api", "/auth")) else "no-cache"
     return response
 
 
@@ -58,6 +68,7 @@ app.include_router(auth.router)
 app.include_router(api.router)
 app.include_router(pages.router)
 app.include_router(files.router)
+app.mount(ASSETS, StaticFiles(directory=STATIC), name="assets")
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
@@ -78,4 +89,4 @@ def service_worker():
 
 @app.get("/")
 def index():
-    return FileResponse(STATIC / "index.html")
+    return HTMLResponse(INDEX)

@@ -1,4 +1,4 @@
-import { h, api, attempt, toast, today, fmt, money, monthNav, pageField, upload, MOODS } from "./util.js";
+import { h, api, attempt, toast, today, fmt, money, monthNav, pageField, upload, daysIn, paintShift, MOODS } from "./util.js";
 import { moodChart } from "./charts.js";
 import { goalList } from "./goals.js";
 import { stat } from "./expenses.js";
@@ -31,8 +31,21 @@ export function mount(root, me, param) {
     return box;
   }
 
+  /** Turni, impegni e cose da fare, giorno per giorno */
+  function agenda({ entries, shifts }) {
+    const days = [...new Set([...entries, ...shifts].map((x) => x.date))].sort();
+    if (!days.length) return h("p", { class: "muted" }, "Nessun impegno in questo mese. Scrivili nel calendario o nella pagina del giorno.");
+    return h("div", { class: "rows month-list" }, days.map((d) => h("a", { class: `row${d === today() ? " now" : ""}`, href: `#giorno/${d}` },
+      h("span", { class: "when" }, fmt(d, { weekday: "short", day: "numeric" })),
+      h("span", { class: "chips" },
+        shifts.filter((s) => s.date === d).map((s) => paintShift(h("span", { class: "chip on" }, `${s.icon} ${s.label} ${s.start}–${s.end}`), s)),
+        entries.filter((e) => e.date === d).map((e) => h("span", { class: `chip c-${e.color}${e.shared ? " shared" : ""}${e.done ? " done" : ""}` },
+          e.kind === "todo" && (e.done ? "✓ " : "○ "), e.time && h("b", {}, `${e.time} `), e.title))))));
+  }
+
   attempt(async () => {
-    const [page, exp, mood] = await Promise.all([api("GET", `/api/pages/${month}`), api("GET", `/api/expenses?month=${month}`), api("GET", `/api/moods?month=${month}`)]);
+    const [page, exp, mood, cal] = await Promise.all([api("GET", `/api/pages/${month}`), api("GET", `/api/expenses?month=${month}`), api("GET", `/api/moods?month=${month}`),
+      api("GET", `/api/calendar?start=${month}-01&end=${month}-${daysIn(month)}`)]);
     if (gone) return;
     const total = exp.items.reduce((t, x) => t + x.amount_cents, 0), byCat = {};
     for (const x of exp.items) byCat[x.category] = (byCat[x.category] || 0) + x.amount_cents;
@@ -42,6 +55,7 @@ export function mount(root, me, param) {
         stat("Spese del mese", money(total), `mese precedente: ${money(exp.prev_total)}`),
         stat("Umore medio", avg ? `${num(avg)} su 5` : "–", mood.prev_avg ? `mese precedente: ${num(mood.prev_avg)}` : "nessun confronto col mese precedente"),
         stat("Giorni con umore segnato", String(mood.items.length), `giorni buoni (4 o 5): ${mood.items.filter((m) => m.score > 3).length}`)),
+      h("section", { class: "card" }, h("h2", {}, "Impegni, turni e cose da fare"), agenda(cal)),
       h("div", { class: "pair" },
         h("section", { class: "card" }, h("h2", {}, "Obiettivi del mese"), goalList(month, "", "Nuovo obiettivo")),
         h("section", { class: "card" }, h("h2", {}, "Cose preferite del mese"), pageField("textarea", month, "favorites", page.favorites, { rows: 6, "aria-label": "Cose preferite del mese", placeholder: "Un momento, una canzone, un piatto…" }))),

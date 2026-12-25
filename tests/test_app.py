@@ -175,3 +175,16 @@ def test_backup(people):
     con = sqlite3.connect(backup())
     assert con.execute("SELECT COUNT(*) FROM entries").fetchone()[0] == 1
     con.close()
+
+
+def test_interfaccia_con_versione(people):
+    """Dopo un aggiornamento cambiano gli indirizzi, così nessuna cache mostra file vecchi."""
+    import re
+    c = people()
+    page = c.get("/")
+    urls = re.findall(r'(?:src|href)="(/static/[^"]+)"', page.text)
+    assert page.headers["cache-control"] == "no-cache" and len(urls) == 5
+    for url in urls + [urls[-1].replace("app.js", "util.js")]:
+        r = c.get(url)
+        assert r.status_code == 200 and "immutable" in r.headers["cache-control"], url
+    assert c.get("/static/icon-192.png").headers["cache-control"] == "no-cache"

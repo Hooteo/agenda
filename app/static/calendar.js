@@ -1,5 +1,8 @@
 import { h, api, attempt, toast, toDate, today, addDays, addMonths, monday, daysIn, fmt, monthName, dayName,
-  money, moneyShort, parseMoney, MOODS, select } from "./util.js";
+  money, moneyShort, parseMoney, MOODS, select, paintShift } from "./util.js";
+
+/** "08:00" diventa "8", "13:30" resta "13:30": nelle caselle lo spazio è poco */
+const shortTime = (t) => t.replace(/^0/, "").replace(":00", "");
 
 const COLORS = [["none", "Nessuna"], ["blue", "Lavoro"], ["green", "Casa"], ["orange", "Salute"], ["pink", "Personale"]];
 const RECUR = [["none", "Non si ripete"], ["daily", "Ogni giorno"], ["weekly", "Ogni settimana"],
@@ -96,8 +99,8 @@ function cell(day) {
         onclick: () => openPanel(day, null, "spend") }, cents ? moneyShort(cents) : "€"),
       (mood || past) && h("button", { class: `mood${mood ? "" : " empty"}`, "aria-label": mood ? `Umore: ${MOODS[mood.score][1]}` : "Segna l'umore",
         onclick: () => openPanel(day, null, "mood") }, mood ? MOODS[mood.score][0] : "☺")),
-    data.shifts.filter((s) => s.date === day).map((s) => h("button", { class: "shift-tag", "aria-label": `${s.label} ${s.start}–${s.end}`,
-      onclick: () => { location.hash = `giorno/${day}`; } }, `${s.icon} ${s.start}–${s.end}`)),
+    data.shifts.filter((s) => s.date === day).map((s) => paintShift(h("button", { class: "shift-tag", "aria-label": `${s.label} ${s.start}–${s.end}`,
+      onclick: () => { location.hash = `giorno/${day}`; } }, `${s.icon} ${s.label} ${shortTime(s.start)}–${shortTime(s.end)}`), s)),
     h("div", { class: "list" }, entriesOf(day).map((e) => entryRow(e, () => openPanel(day, e)))),
     h("button", { class: "more", hidden: true, onclick: () => openPanel(day, null, "none") }));
 }

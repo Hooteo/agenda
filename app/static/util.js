@@ -77,6 +77,10 @@ export function parseMoney(text) {
   return /^\d+(\.\d{1,2})?$/.test(t) && +t > 0 ? Math.round(+t * 100) : null;
 }
 
+/** Colore di un turno in base al simbolo, uguale in tutte le pagine */
+const SHIFT_COLORS = { "🏥": "#0f766e", "💼": "#2459c4", "🏠": "#2e7d32", "💻": "#6b4bc4", "📞": "#b83c0b", "🌙": "#434a94" };
+export const paintShift = (el, shift) => { el.style.setProperty("--shift", SHIFT_COLORS[shift.icon]); return el; };
+
 export const MOODS = [null, ["😞", "Pessimo"], ["🙁", "Giù"], ["😐", "Così così"], ["🙂", "Bene"], ["😄", "Ottimo"]];
 
 // ---- pezzi riusati nelle pagine

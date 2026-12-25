@@ -1,4 +1,4 @@
-import { h, api, attempt, toast, today, addDays, dayName, money, autosave, pageField, savePage, dialog, field, select, tick, MOODS } from "./util.js";
+import { h, api, attempt, toast, today, addDays, dayName, money, autosave, pageField, savePage, dialog, field, select, tick, paintShift, MOODS } from "./util.js";
 import { phraseFor } from "./phrases.js";
 
 const ICONS = [["🏥", "🏥 Ambulatorio"], ["💼", "💼 Lavoro"], ["🏠", "🏠 Da casa"], ["💻", "💻 Computer"], ["📞", "📞 Reperibilità"], ["🌙", "🌙 Notte"]];
@@ -21,25 +21,27 @@ export function mount(root, me, param) {
   function slot(h24) {
     const items = h("div", { class: "slot-items" });
     const label = `${String(h24).padStart(2, "0")}:00`;
-    const input = h("input", { type: "text", maxlength: 290, "aria-label": `Scrivi alle ${label}`, enterkeyhint: "done" });
+    const input = h("input", { type: "text", maxlength: 290, "aria-label": `Scrivi alle ${label}`, placeholder: "Scrivi…", enterkeyhint: "done" });
     addWriter(input, (text) => (/^(ore\s+)?\d{1,2}[:.]\d\d\s/i.test(text) ? text : `${label} ${text}`));
     const row = h("div", { class: "slot" }, h("span", { class: "hour" }, label), h("div", { class: "slot-body" }, items, input));
     slots.set(h24, { row, items });
     return row;
   }
-  function addWriter(input, toText, kind = () => "event") {
+  function addWriter(input, toText, kind) {
     const send = async () => {
       const text = input.value.trim();
       if (!text) return;
       input.value = "";
       try {
-        await api("POST", "/api/entries", { text: toText(text), date: day, kind: kind() }, { keepalive: true });
+        await api("POST", "/api/entries", { text: toText(text), date: day, kind: kind ? kind() : "event" }, { keepalive: true });
       } catch (e) { input.value = text; toast(`Non salvato: ${e.message}`); return; }
       load();
     };
-    input.addEventListener("change", send); // Invio, oppure passaggio a un altro campo
+    // Negli orari salva anche passando a un altro campo. Dove si sceglie il tipo no: prima va potuto scegliere.
+    if (!kind) input.addEventListener("change", send);
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") send(); });
     writers.push(send);
+    return send;
   }
   const writers = [];
 
@@ -53,11 +55,14 @@ export function mount(root, me, param) {
       row.hidden = i < from || i > to;
       const shift = data.shifts.find((s) => { const a = hour(s.start), b = hour(s.end) + (s.end.endsWith(":00") ? 0 : 1); return s.end > s.start ? i >= a && i < b : i >= a; });
       row.classList.toggle("on-shift", !!shift);
-      items.replaceChildren(...data.entries.filter((e) => e.time && hour(e.time) === i).map(entry));
+      if (shift) paintShift(row, shift);
+      items.replaceChildren(...data.shifts.filter((s) => hour(s.start) === i).map((s) => paintShift(h("button", { class: "shift-line", onclick: () => editShift(s) },
+        `${s.icon} ${s.label}`, h("span", {}, `${s.start}–${s.end}`)), s)),
+      ...data.entries.filter((e) => e.time && hour(e.time) === i).map(entry));
     }
     untimed.replaceChildren(...data.entries.filter((e) => !e.time).map(entry));
-    shiftBox.replaceChildren(...data.shifts.map((s) => h("button", { class: "shift", onclick: () => editShift(s) },
-      h("span", { class: "shift-icon" }, s.icon), h("span", {}, h("b", {}, s.label), ` ${s.start}–${s.end}`))),
+    shiftBox.replaceChildren(...data.shifts.map((s) => paintShift(h("button", { class: "shift", onclick: () => editShift(s) },
+      h("span", { class: "shift-icon" }, s.icon), h("span", {}, h("b", {}, s.label), ` ${s.start}–${s.end}`)), s)),
       h("button", { onclick: () => editShift() }, data.shifts.length ? "+ Altro turno" : "+ Aggiungi turno"));
   }
   function entry(e) {
@@ -138,7 +143,7 @@ export function mount(root, me, param) {
     data = cal;
     const kind = select([["todo", "Da fare"], ["event", "Impegno"]], "todo", { "aria-label": "Tipo" });
     const free = h("input", { type: "text", maxlength: 300, placeholder: "Cose da fare o impegni senza orario", "aria-label": "Aggiungi senza orario", enterkeyhint: "done" });
-    addWriter(free, (t) => t, () => kind.value);
+    const addFree = addWriter(free, (t) => t, () => kind.value);
     drawHours();
     const area = (name, label, rows, placeholder) => field(label, pageField("textarea", day, name, page[name], { rows, placeholder }));
     root.replaceChildren(
@@ -149,7 +154,7 @@ export function mount(root, me, param) {
       h("input", { type: "date", value: day, "aria-label": "Vai al giorno", onchange: (e) => e.target.value && go(e.target.value) })),
       h("div", { class: "page wide day-page" },
         h("section", { class: "card schedule" }, shiftBox,
-          h("div", { class: "free" }, untimed, h("div", { class: "free-add" }, free, kind)), hours),
+          h("div", { class: "free" }, untimed, h("div", { class: "free-add" }, free, kind, h("button", { class: "primary", onclick: addFree }, "Aggiungi"))), hours),
         h("div", { class: "day-side" },
           h("section", { class: "card phrase" }, pageField("textarea", day, "phrase", page.phrase || phraseFor(day), { rows: 2, "aria-label": "Frase del giorno" })),
           mood(),
