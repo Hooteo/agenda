@@ -123,6 +123,8 @@ export const select = (options, value, props) => {
   el.value = value;
   return el;
 };
+/** Scelte dell'aspetto: valgono per questo dispositivo e sono accese finché non si spengono. */
+export const isOn = (key) => localStorage[key] !== "off";
 /** Finestra con modulo. onsave può lanciare un errore: la finestra resta aperta. */
 export function dialog(title, fields, onsave, ondelete) {
   const el = h("dialog", { onclose: () => el.remove() },

@@ -331,12 +331,12 @@ nav { view-transition-name: tabs; }
   main:not(.login) { margin-left: 16px; padding-left: 20px; border-radius: 12px 0 0 0; }
   nav { padding-left: 40px; }
 }
-html.login #rings, html.login #cat { display: none; }
+html.login #rings, html.login #cat, html.login #dog { display: none; }
 
 ::view-transition { pointer-events: none; }
-::view-transition-old(root), ::view-transition-new(root), ::view-transition-group(root), ::view-transition-old(tabs), ::view-transition-old(cat), ::view-transition-old(rings) { animation: none; }
-::view-transition-old(tabs), ::view-transition-old(cat), ::view-transition-old(rings) { display: none; }
-::view-transition-new(tabs), ::view-transition-new(cat), ::view-transition-new(rings) { animation: none; }
+::view-transition-old(root), ::view-transition-new(root), ::view-transition-group(root), ::view-transition-old(tabs), ::view-transition-old(cat), ::view-transition-old(dog), ::view-transition-group(dog), ::view-transition-old(rings) { animation: none; }
+::view-transition-old(tabs), ::view-transition-old(cat), ::view-transition-old(dog), ::view-transition-old(rings) { display: none; }
+::view-transition-new(tabs), ::view-transition-new(cat), ::view-transition-new(dog), ::view-transition-new(rings) { animation: none; }
 ::view-transition-old(page), ::view-transition-new(page) { mix-blend-mode: normal; transform-origin: 0 50%; animation: .7s cubic-bezier(.45, .05, .35, 1) both; }
 [data-turn="next"]::view-transition-old(page) { z-index: 1; animation-name: leaf-away; }
 [data-turn="next"]::view-transition-new(page) { animation-name: from-shade; }
@@ -356,7 +356,7 @@ html.login #rings, html.login #cat { display: none; }
 #cat { position: fixed; z-index: 6; right: calc(14px + env(safe-area-inset-right)); top: calc(env(safe-area-inset-top) + var(--nav) - 58px); width: 104px; height: 61px; pointer-events: none; view-transition-name: cat; }
 #cat svg { display: block; width: 100%; height: 100%; overflow: visible; }
 #cat .ink { stroke: #2b1a10; stroke-width: 3.5; stroke-linejoin: round; }
-#cat .t { fill: none; stroke-linecap: round; }
+#cat .t { fill: none; stroke-linecap: round; stroke-width: 20; }
 #cat .t.ink { stroke-width: 26; }
 #cat .t.b { stroke-linecap: butt; }
 #cat .line, #cat .eye { fill: none; stroke: #2b1a10; stroke-width: 3; stroke-linecap: round; }
@@ -365,23 +365,23 @@ html.login #rings, html.login #cat { display: none; }
 #cat .thin { stroke-width: 2.5; }
 #cat .stripe.thin { stroke-width: 4; }
 #cat .hair { stroke-width: 1.5; }
-#cat .zzz { font: 700 24px var(--hand); fill: #dfe6f7; }
+#cat .zzz, #dog .zzz { font: 700 24px var(--hand); fill: #dfe6f7; }
 .has-cat nav { margin-right: 124px; }
 .look { display: flex; align-items: center; gap: 12px; min-height: 48px; }
 .look input { flex: none; }
 .look .sub { display: block; }
 @media (max-width: 699px) {
   #cat { top: auto; bottom: calc(52px + env(safe-area-inset-bottom)); right: 8px; width: 88px; height: 52px; }
-  #cat .zzz { fill: var(--accent); }
+  #cat .zzz, #dog .zzz { fill: var(--accent); }
   .has-cat nav { margin-right: 0; }
   .has-cat main { padding-bottom: 50px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   #cat .breath { transform-origin: 145px 132px; animation: breathe 4.5s ease-in-out infinite; }
-  #cat .head { transform-origin: 66px 132px; animation: nod 4.5s ease-in-out infinite; }
-  #cat .zzz text { opacity: 0; animation: snore 4.5s ease-out infinite; }
-  #cat .zzz text:nth-child(2) { animation-delay: .7s; }
-  #cat .zzz text:nth-child(3) { animation-delay: 1.4s; }
+  #cat.sleep:not(.awake) .head { transform-origin: 66px 132px; animation: nod 4.5s ease-in-out infinite; }
+  .zzz text { opacity: 0; animation: snore 4.5s ease-out infinite; }
+  .zzz text:nth-child(2) { animation-delay: .7s; }
+  .zzz text:nth-child(3) { animation-delay: 1.4s; }
 }
 @keyframes breathe { 50% { transform: scale(1.012, 1.045); } }
 @keyframes nod { 50% { transform: translateY(-1.5px); } }
@@ -412,3 +412,55 @@ html.login #rings, html.login #cat { display: none; }
 .repeat { display: flex; align-items: center; gap: 8px; }
 .results .note-line { font-size: 14px; }
 @media (max-width: 699px) { .grid .entry.noted { height: 48px; } .grid .shift-tag.noted { height: 48px; } }
+
+/* ---------- il cagnolino e la scenetta col gattino */
+#cat:not(.stretch) .up, #cat.stretch .lie, #cat:not(.awake) .open, #cat.awake .shut, #cat:not(.stretch) .yawn, #cat.stretch .mouth { display: none; }
+#cat.awake .zzz, #cat.stretch .zzz { display: none; }
+#cat .head { transition: transform .35s ease-out; }
+#cat.awake .head { transform: translateY(-7px); }
+#cat.stretch .head { transform: translate(6px, -14px) rotate(-7deg); }
+#dog { position: fixed; z-index: 7; right: calc(102px + env(safe-area-inset-right)); top: calc(env(safe-area-inset-top) + var(--nav) - 55px); width: 72px; height: 57.6px; pointer-events: none; view-transition-name: dog; }
+#dog.away { display: none; }
+#dog svg { display: block; width: 100%; height: 100%; overflow: visible; }
+#dog.back svg { transform: scaleX(-1); }
+#dog .coat { fill: #10141f; stroke: #c9d3ec; stroke-width: 3.5; stroke-linejoin: round; }
+#dog .rim, #dog .fur { fill: none; stroke: #c9d3ec; stroke-width: 19; stroke-linecap: round; stroke-linejoin: round; }
+#dog .fur { stroke: #10141f; stroke-width: 12.5; }
+#dog .inner { fill: #4a5472; }
+#dog .shine, #dog .seam, #dog .brow, #dog .smile, #dog .closed { fill: none; stroke: #7885a8; stroke-width: 3; stroke-linecap: round; }
+#dog .closed { stroke: #c5cee2; stroke-width: 3.5; }
+#dog .smile { stroke: #c9d3ec; }
+#dog .nose { fill: #05070c; stroke: #c9d3ec; stroke-width: 2; }
+#dog .snap { fill: #d6657c; stroke: #c9d3ec; stroke-width: 2.5; }
+#dog .bark { font: 800 34px var(--round); fill: #fff; stroke: #1f2a44; stroke-width: 7; paint-order: stroke; stroke-linejoin: round; }
+#dog:not(.sleep) .lie, #dog.sleep .up, #dog:not(.sleep) .closed, #dog.sleep .open, #dog:not(.sleep) .zzz, #dog:not(.bark) .bark, #dog:not(.bark) .snap { display: none; }
+#dog.sleep .head { transform: translateY(59px); }
+.has-dog nav { margin-right: 184px; }
+@media (max-width: 699px) {
+  #dog { top: auto; bottom: calc(52px + env(safe-area-inset-bottom)); right: 82px; width: 61px; height: 48.8px; }
+  .has-dog nav { margin-right: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #dog .leg { transform-box: fill-box; transform-origin: 50% 0; }
+  #dog.run .leg { animation: gallop .3s ease-in-out infinite alternate; }
+  #dog.run .near.back, #dog.run .far.front { animation-direction: alternate-reverse; }
+  #dog.run svg { animation: hop .3s ease-in-out infinite alternate; }
+  #dog.back.run svg { animation-name: hop-back; }
+  #dog .tail { transform-box: fill-box; transform-origin: 100% 60%; }
+  #dog.wag .tail, #dog.bark .tail { animation: wag .16s ease-in-out infinite alternate; }
+  #dog .bark { animation: bark .55s ease-out infinite; }
+  #dog .snap { animation: snap .55s steps(2, jump-none) infinite; }
+  #dog.pat .near.front { animation: pat .42s ease-in-out infinite; }
+  #dog.sleep .breath { transform-box: fill-box; transform-origin: 50% 100%; animation: breathe 3.8s ease-in-out infinite; }
+  #cat.bump svg { animation: bump .3s ease-out 2; }
+  #cat.stretch .up { transform-box: fill-box; transform-origin: 100% 100%; animation: stretch 2.6s ease-in-out; }
+}
+@keyframes gallop { from { transform: rotate(-32deg); } to { transform: rotate(32deg); } }
+@keyframes hop { to { transform: translateY(-4px) rotate(-3deg); } }
+@keyframes hop-back { from { transform: scaleX(-1); } to { transform: scaleX(-1) translateY(-3px) rotate(-2deg); } }
+@keyframes wag { from { transform: rotate(-12deg); } to { transform: rotate(16deg); } }
+@keyframes bark { 0% { opacity: 0; transform: translate(-8px, 8px); } 25%, 70% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translate(4px, -4px); } }
+@keyframes snap { from { opacity: 1; } to { opacity: 0; } }
+@keyframes pat { 0%, 100% { transform: rotate(-20deg); } 50% { transform: rotate(-88deg); } }
+@keyframes bump { 40% { transform: translateX(4px) rotate(1.5deg); } }
+@keyframes stretch { 0% { transform: scaleX(.94); } 45%, 75% { transform: scale(1.05, 1.04); } 100% { transform: none; } }

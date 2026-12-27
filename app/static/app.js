@@ -1,5 +1,6 @@
 import { h, api, flushAll, today } from "./util.js";
-import { turn, showCat } from "./diary.js";
+import { turn } from "./diary.js";
+import { showPets } from "./pets.js";
 import * as calendar from "./calendar.js";
 import * as expenses from "./expenses.js";
 import * as day from "./day.js";
@@ -66,7 +67,7 @@ async function login() {
 }
 
 addEventListener("hashchange", navigate);
-showCat();
+showPets();
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushAll(); });
 addEventListener("agenda:logout", login);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
