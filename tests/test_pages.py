@@ -24,7 +24,8 @@ def test_turni(people):
     i = c.post("/api/shifts", json=s).json()["id"]
     assert c.put(f"/api/shifts/{i}", json={**s, "end": "14:00"}).status_code == 200
     assert c.get("/api/calendar", params=JAN).json()["shifts"] == [
-        {"id": i, **s, "end": "14:00", "label": "Ambulatorio", "icon": "🏥", "color": "#0f766e", "note": ""}]
+        {"id": i, **s, "end": "14:00", "label": "Ambulatorio", "icon": "🏥", "color": "#0f766e", "note": "",
+         "recur": "none", "recur_until": None}]
     assert b.get("/api/calendar", params=JAN).json()["shifts"] == []
     assert b.post("/api/shifts", json=s).status_code == 404  # etichetta di un'altra persona
     assert b.put(f"/api/shifts/{i}", json=s).status_code == b.delete(f"/api/shifts/{i}").status_code == 404

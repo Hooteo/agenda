@@ -5,7 +5,7 @@ Agenda e diario personale da usare soprattutto su iPad: si installa sul proprio 
 - **Calendario** mensile e settimanale: si tocca una casella e si scrive. `15:30 dentista` diventa un impegno con orario. Cose da fare da spuntare, ripetizioni (anche ogni 2, 3 o 6 mesi, per le bollette), note, colori, spostamento col dito, ricerca.
 - **Etichette personali** per impegni ed eventi: nome, colore e icona a scelta, cercata in italiano.
 - **Calendario condiviso** tra tutte le persone invitate, accanto a quello personale.
-- **Giorno**: colonna degli orari, eventi con inizio e fine come lavoro, palestra o corsi (si aggiungono anche dal calendario), frase del giorno, umore, menù, sport o riposo, acqua, note.
+- **Giorno**: colonna degli orari, eventi con inizio e fine come lavoro, palestra o corsi, anche ripetuti (si aggiungono anche dal calendario), frase del giorno, umore, menù, sport o riposo, acqua, note.
 - **Mese**: spese, obiettivi, cose preferite, grafico dell'umore, scheda di allenamento e dieta (PDF o foto), oroscopo da scrivere o incollare.
 - **Spese** con categorie (anche personali), budget e spese fisse mensili.
 - **Film, serie e libri** con ricerca del titolo (Wikidata e Open Library, senza chiavi) e voto fino a 5 stelle, anche mezze.

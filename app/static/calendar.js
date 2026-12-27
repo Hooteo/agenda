@@ -112,8 +112,8 @@ function cell(day) {
       (mood || past) && h("button", { class: `mood${mood ? "" : " empty"}`, "aria-label": mood ? `Umore: ${MOODS[mood.score][1]}` : "Segna l'umore",
         onclick: () => openPanel(day, null, "mood") }, mood ? MOODS[mood.score][0] : "☺")),
     data.shifts.filter((s) => s.date === day).map((s) => {
-      const tag = h("button", { class: "shift-tag", "aria-label": [`${s.label} ${s.start}–${s.end}`, s.note].filter(Boolean).join(", "),
-        onclick: () => editShift(day, s) }, iconOf(s.icon), ` ${s.label} ${shortTime(s.start)}–${shortTime(s.end)}`);
+      const tag = h("button", { class: "shift-tag", "aria-label": [`${s.label} ${s.start}–${s.end}`, s.recur !== "none" && "si ripete", s.note].filter(Boolean).join(", "),
+        onclick: () => editShift(day, s) }, iconOf(s.icon), ` ${s.label} ${shortTime(s.start)}–${shortTime(s.end)}`, s.recur !== "none" && " ↻");
       noteOf(tag, s);
       return paintShift(tag, s);
     }),

@@ -60,7 +60,7 @@ export function mount(root, me, param) {
       row.classList.toggle("on-shift", !!shift);
       if (shift) paintShift(row, shift);
       items.replaceChildren(...data.shifts.filter((s) => hour(s.start) === i).map((s) => paintShift(h("button", { class: "shift-line", onclick: () => editShift(s) },
-        h("b", {}, iconOf(s.icon), ` ${s.label}`, s.note && h("small", { class: "note-line" }, s.note)), h("span", {}, `${s.start}–${s.end}`)), s)),
+        h("b", {}, iconOf(s.icon), ` ${s.label}`, s.recur !== "none" && " ↻", s.note && h("small", { class: "note-line" }, s.note)), h("span", {}, `${s.start}–${s.end}`)), s)),
       ...data.entries.filter((e) => e.time && hour(e.time) === i).map(entry));
     }
     untimed.replaceChildren(...data.entries.filter((e) => !e.time).map(entry));

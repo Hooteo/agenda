@@ -128,6 +128,24 @@ def insert_entry(db, fields: dict) -> int:
                       tuple(fields.values())).lastrowid
 
 
+def shifts_between(db, user, start: date, end: date) -> list[dict]:
+    """Eventi con inizio e fine, ripetizioni comprese."""
+    a, b = start.isoformat(), end.isoformat()
+    skipped = {(x["shift_id"], x["date"]) for x in db.execute(
+        "SELECT x.* FROM shift_skips x JOIN shifts s ON s.id = x.shift_id "
+        "WHERE s.user_id = ? AND x.date BETWEEN ? AND ?", (user["id"], a, b))}
+    out = []
+    for r in db.execute(
+            'SELECT id, date, start, "end", label, icon, color, label_id, note, recur, recur_until FROM shifts '
+            "WHERE user_id = ? AND date <= ? AND (recur != 'none' OR date >= ?) "
+            "AND (recur_until IS NULL OR recur_until >= ?)", (user["id"], b, a, a)):
+        until = date.fromisoformat(r["recur_until"]) if r["recur_until"] else None
+        out += [{**dict(r), "date": d.isoformat()}
+                for d in occurrences(date.fromisoformat(r["date"]), r["recur"], until, start, end)
+                if (r["id"], d.isoformat()) not in skipped]
+    return sorted(out, key=lambda s: (s["start"], s["id"]))
+
+
 @router.get("/calendar")
 def calendar(start: date, end: date, user=Depends(current_user), db=Depends(get_db)):
     if not 0 <= (end - start).days <= 62:
@@ -164,9 +182,7 @@ def calendar(start: date, end: date, user=Depends(current_user), db=Depends(get_
                        (user["id"], a, b))
     spend = db.execute("SELECT date, SUM(amount_cents) AS cents FROM expenses "
                        "WHERE user_id = ? AND date BETWEEN ? AND ? GROUP BY date", (user["id"], a, b))
-    shifts = [dict(r) for r in db.execute(
-        'SELECT id, date, start, "end", label, icon, color, label_id, note FROM shifts '
-        "WHERE user_id = ? AND date BETWEEN ? AND ? ORDER BY start", (user["id"], a, b))]
+    shifts = shifts_between(db, user, start, end)
     return {"entries": entries, "shifts": shifts, "icons": icons.stored(db, shifts + entries),
             "moods": {m["date"]: {"score": m["score"], "note": m["note"]} for m in moods},
             "spend": {s["date"]: s["cents"] for s in spend}}
@@ -257,7 +273,7 @@ def search(q: Annotated[str, Query(min_length=2, max_length=100)], user=Depends(
            UNION ALL SELECT e.id, x.date, e.time, e.title, x.note, e.kind, e.shared, e.recur
              FROM entry_exceptions x JOIN entries e ON e.id = x.entry_id
              WHERE (e.owner_id = :me OR e.shared = 1) AND e.recur != 'none' AND x.skipped = 0 AND x.note LIKE :q ESCAPE '\\'
-           UNION ALL SELECT id, date, start, label, note, 'shift', 0, 'none' FROM shifts
+           UNION ALL SELECT id, date, start, label, note, 'shift', 0, recur FROM shifts
              WHERE user_id = :me AND note LIKE :q ESCAPE '\\'
            ORDER BY date DESC LIMIT 50""", {"me": user["id"], "q": like})]
 
@@ -535,7 +551,9 @@ EXPORTS = {
     "categorie_spesa": "SELECT name FROM expense_categories WHERE user_id = ? ORDER BY id",
     "budget": "SELECT category, amount_cents FROM budgets WHERE user_id = ?",
     "pagine": "SELECT period, field, body FROM pages WHERE user_id = ? ORDER BY period, field",
-    "turni": 'SELECT date, start, "end", label, icon, note FROM shifts WHERE user_id = ? ORDER BY date, start',
+    "turni": 'SELECT date, start, "end", label, icon, note, recur, recur_until FROM shifts WHERE user_id = ? ORDER BY date, start',
+    "turni_giorni_saltati": "SELECT x.date, s.start, s.label FROM shift_skips x JOIN shifts s ON s.id = x.shift_id "
+                            "WHERE s.user_id = ? ORDER BY x.date",
     "etichette": "SELECT name, icon, color FROM labels WHERE user_id = ? ORDER BY id",
     "obiettivi": "SELECT period, area, text, done FROM goals WHERE user_id = ? ORDER BY period",
     "locali": "SELECT name, kind, city, visited, favorite, summer, notes FROM places WHERE user_id = ? ORDER BY name",

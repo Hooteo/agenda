@@ -132,6 +132,7 @@ def test_database_di_prima(tmp_path, monkeypatch):
     assert [tuple(r) for r in rows] == [("dentista", "❤️", "Salute"), ("pane", "", None), ("cena", "", None)]
     assert con.execute("SELECT kind FROM files").fetchone()[0] == "workout"
     assert [r["note"] for r in con.execute("SELECT note FROM shifts UNION ALL SELECT note FROM entries")] == [""] * 5
+    assert {tuple(r) for r in con.execute("SELECT recur, recur_until, series_id FROM shifts")} == {("none", None, None)}
     # Solo le etichette usate: niente elenco pieno di voci inutili.
     assert [tuple(r) for r in con.execute("SELECT user_id, name FROM labels ORDER BY id")] == [
         (1, "Ambulatorio"), (1, "Studio Rossi"), (1, "Salute")]

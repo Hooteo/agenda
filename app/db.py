@@ -118,6 +118,12 @@ CREATE TABLE IF NOT EXISTS shifts (
   icon TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS shifts_user_date ON shifts(user_id, date);
+-- Giorni in cui un evento che si ripete non c'è, perché eliminato o modificato da solo.
+CREATE TABLE IF NOT EXISTS shift_skips (
+  shift_id INTEGER NOT NULL REFERENCES shifts(id) ON DELETE CASCADE,
+  date TEXT NOT NULL,
+  PRIMARY KEY (shift_id, date)
+);
 CREATE TABLE IF NOT EXISTS goals (
   id INTEGER PRIMARY KEY,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -191,6 +197,7 @@ def init() -> None:
     migrate_labels(con)
     migrate_files(con)
     migrate_notes(con)
+    migrate_shift_recur(con)
     con.commit()
     con.close()
 
@@ -206,6 +213,14 @@ def migrate_notes(con) -> None:
     for table, kind in (("entries", "TEXT NOT NULL DEFAULT ''"), ("shifts", "TEXT NOT NULL DEFAULT ''"), ("entry_exceptions", "TEXT")):
         if "note" not in {c["name"] for c in con.execute(f"PRAGMA table_info({table})")}:
             con.execute(f"ALTER TABLE {table} ADD COLUMN note {kind}")
+
+
+def migrate_shift_recur(con) -> None:
+    """Eventi che si ripetono. series_id lega alla serie i giorni modificati da soli."""
+    if "recur" not in {c["name"] for c in con.execute("PRAGMA table_info(shifts)")}:
+        con.execute("ALTER TABLE shifts ADD COLUMN recur TEXT NOT NULL DEFAULT 'none'")
+        con.execute("ALTER TABLE shifts ADD COLUMN recur_until TEXT")
+        con.execute("ALTER TABLE shifts ADD COLUMN series_id INTEGER REFERENCES shifts(id) ON DELETE SET NULL")
 
 
 def migrate_labels(con) -> None:
