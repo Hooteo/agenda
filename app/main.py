@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import api, auth, config, db, files, pages
+from . import api, auth, config, db, files, labels, pages
 
 log = logging.getLogger("agenda")
 STATIC = Path(__file__).parent / "static"
@@ -67,6 +67,7 @@ app.add_middleware(SessionMiddleware, secret_key=config.secret_key(), session_co
 app.include_router(auth.router)
 app.include_router(api.router)
 app.include_router(pages.router)
+app.include_router(labels.router)
 app.include_router(files.router)
 app.mount(ASSETS, StaticFiles(directory=STATIC), name="assets")
 app.mount("/static", StaticFiles(directory=STATIC), name="static")

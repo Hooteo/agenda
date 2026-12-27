@@ -1,4 +1,4 @@
-"""Pagine del diario: testi del giorno, del mese e dell'anno, turni, obiettivi, locali, feste, viaggi, vision board."""
+"""Pagine del diario: testi del giorno, del mese e dell'anno, obiettivi, locali, feste, viaggi, vision board."""
 import re
 from datetime import date
 from typing import Annotated, Literal
@@ -51,17 +51,8 @@ def set_page(period: str, field: str, body: PageIn, user=Depends(current_user), 
     return {"ok": True}
 
 
-Time = Annotated[str, StringConstraints(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
 Short = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
 Coord = Annotated[float, Field(ge=0, le=20)]
-
-
-class ShiftIn(Body):
-    date: Day
-    start: Time
-    end: Time
-    label: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
-    icon: Literal["🏥", "🏠", "💻", "📞", "🌙", "💼"]
 
 
 class GoalIn(Body):
@@ -136,7 +127,6 @@ def crud(path: str, table: str, model: type[Body], check=None) -> None:
         db.execute(f"DELETE FROM {table} WHERE id = ?", (row_id,))
 
 
-crud("shifts", "shifts", ShiftIn)
 crud("goals", "goals", GoalIn)
 crud("places", "places", PlaceIn)
 crud("plans", "plans", PlanIn)

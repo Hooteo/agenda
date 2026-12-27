@@ -1,21 +1,22 @@
 import { h, api, attempt, toast, toDate, today, addDays, addMonths, monday, daysIn, fmt, monthName, dayName,
-  money, moneyShort, parseMoney, MOODS, select, paintShift } from "./util.js";
+  money, moneyShort, parseMoney, MOODS, select, paintShift, iconOf, tagOf, getCalendar } from "./util.js";
+import { getLabels, labelPicker } from "./labels.js";
 
 /** "08:00" diventa "8", "13:30" resta "13:30": nelle caselle lo spazio è poco */
 const shortTime = (t) => t.replace(/^0/, "").replace(":00", "");
 
-const COLORS = [["none", "Nessuna"], ["blue", "Lavoro"], ["green", "Casa"], ["orange", "Salute"], ["pink", "Personale"]];
 const RECUR = [["none", "Non si ripete"], ["daily", "Ogni giorno"], ["weekly", "Ogni settimana"],
   ["biweekly", "Ogni 2 settimane"], ["monthly", "Ogni mese"], ["yearly", "Ogni anno"]];
 const ROW = 24; // altezza di una riga nella casella, uguale a --row in style.css
 
 let root, grid, me, data, anchor = today(), view = "month", panel = null, loadId = 0;
-let lastKind = "event";
+let lastKind = "event", labels = [];
 
 export function mount(el, user) {
   root = el; me = user; data = { entries: [], shifts: [], moods: {}, spend: {} };
   draw();
   load();
+  attempt(async () => { labels = await getLabels(); panel?.tools(); });
   const fitter = new ResizeObserver(() => fit());
   fitter.observe(el);
   // Le voci condivise dagli altri compaiono da sole.
@@ -40,7 +41,7 @@ function range() {
 async function load(quiet) {
   const id = ++loadId, [start, end] = range();
   try {
-    const res = await api("GET", `/api/calendar?start=${start}&end=${end}`);
+    const res = await getCalendar(start, end);
     if (id !== loadId) return;
     data = res;
     drawGrid();
@@ -100,18 +101,20 @@ function cell(day) {
       (mood || past) && h("button", { class: `mood${mood ? "" : " empty"}`, "aria-label": mood ? `Umore: ${MOODS[mood.score][1]}` : "Segna l'umore",
         onclick: () => openPanel(day, null, "mood") }, mood ? MOODS[mood.score][0] : "☺")),
     data.shifts.filter((s) => s.date === day).map((s) => paintShift(h("button", { class: "shift-tag", "aria-label": `${s.label} ${s.start}–${s.end}`,
-      onclick: () => { location.hash = `giorno/${day}`; } }, `${s.icon} ${s.label} ${shortTime(s.start)}–${shortTime(s.end)}`), s)),
+      onclick: () => { location.hash = `giorno/${day}`; } }, iconOf(s.icon), ` ${s.label} ${shortTime(s.start)}–${shortTime(s.end)}`), s)),
     h("div", { class: "list" }, entriesOf(day).map((e) => entryRow(e, () => openPanel(day, e)))),
     h("button", { class: "more", hidden: true, onclick: () => openPanel(day, null, "none") }));
 }
 
 function entryRow(e, onopen) {
-  const row = h("div", { class: `entry c-${e.color}${e.shared ? " shared" : ""}${e.done ? " done" : ""}` },
+  const row = h("div", { class: `entry c-none${e.shared ? " shared" : ""}${e.done ? " done" : ""}` },
     e.kind === "todo" && h("button", { class: "check", role: "checkbox", "aria-checked": String(e.done), "aria-label": `Fatto: ${e.title}`,
       onclick: (ev) => { ev.stopPropagation(); toggle(e); } }),
     h("button", { class: "text", onclick: onopen, title: e.shared && e.owner ? `Condiviso da ${e.owner}` : null },
       e.time && h("time", {}, e.time), e.shared && h("span", { class: "sr" }, "Condiviso: "), e.title,
       e.recur !== "none" && h("span", { class: "rep", "aria-label": "si ripete" }, " ↻")));
+  const tag = tagOf(row, e);
+  if (tag) row.querySelector(".text").prepend(tag);
   row.addEventListener("pointerdown", (ev) => startDrag(ev, e, row));
   return row;
 }
@@ -208,7 +211,7 @@ async function moveEntry(entry, day) {
 function openPanel(day, entry = null, focus = "text") {
   panel?.finish();
   const cellEl = grid.querySelector(`[data-day="${day}"]`);
-  const fresh = () => ({ kind: lastKind, shared: false, color: "none", recur: "none", recur_until: null, date: day });
+  const fresh = () => ({ kind: lastKind, shared: false, label_id: null, recur: "none", recur_until: null, date: day });
   const textOf = (e) => (e.time ? `${e.time} ` : "") + e.title;
   let edit = null, draft = fresh();
 
@@ -236,7 +239,7 @@ function openPanel(day, entry = null, focus = "text") {
 
   function load_(e) {
     edit = e;
-    draft = e ? { kind: e.kind, shared: e.shared, color: e.color, recur: e.recur, recur_until: e.recur_until, date: e.date } : fresh();
+    draft = e ? { kind: e.kind, shared: e.shared, label_id: e.label_id, recur: e.recur, recur_until: e.recur_until, date: e.date } : fresh();
     input.value = e ? textOf(e) : "";
     drawList(); drawTools(); place();
   }
@@ -257,15 +260,13 @@ function openPanel(day, entry = null, focus = "text") {
       h("div", { class: "group" },
         toggleBtn("Impegno", draft.kind === "event", { kind: "event" }), toggleBtn("Da fare", draft.kind === "todo", { kind: "todo" })),
       toggleBtn("Condiviso", draft.shared, { shared: !draft.shared }, { disabled: !!edit && !edit.mine, class: "share" }),
-      !draft.shared && h("div", { class: "colors", role: "group", "aria-label": "Colore" },
-        COLORS.map(([c, name]) => toggleBtn("", draft.color === c, { color: c }, { class: `dot c-${c}`, "aria-label": name, title: name })),
-        h("span", { class: "muted" }, COLORS.find(([c]) => c === draft.color)[1])),
+      labelPicker(labels, draft.label_id, { optional: true, onlabels: (l) => { labels = l; load(true); }, onchange: (id) => set({ label_id: id }) }).box,
       select(RECUR, draft.recur, { "aria-label": "Ripetizione", onchange: (e) => set({ recur: e.target.value }) }),
       draft.recur !== "none" && h("label", {}, "fino al ", h("input", { type: "date", min: day, value: draft.recur_until || "",
         onchange: (e) => { draft.recur_until = e.target.value || null; } })),
       edit && h("label", {}, "Sposta al ", h("input", { type: "date", value: draft.date,
         onchange: (e) => { if (e.target.value) draft.date = e.target.value; } })),
-      edit && edit.recur !== "none" && h("p", { class: "muted" }, "Testo e colore cambiano in tutte le ripetizioni. Spunta e spostamento solo in questa."),
+      edit && edit.recur !== "none" && h("p", { class: "muted" }, "Testo ed etichetta cambiano in tutte le ripetizioni. Spunta e spostamento solo in questa."),
       h("div", { class: "actions" },
         edit && h("button", { class: "danger", onclick: () => remove(edit, edit.recur !== "none") }, edit.recur !== "none" ? "Elimina questa" : "Elimina"),
         edit && edit.recur !== "none" && h("button", { class: "danger", onclick: () => confirm("Eliminare tutte le ripetizioni, anche quelle passate?") && remove(edit, false) }, "Elimina tutte"),
@@ -288,7 +289,7 @@ function openPanel(day, entry = null, focus = "text") {
     if (e) {
       const body = {};
       if (text !== textOf(e)) body.text = text;
-      for (const k of ["kind", "shared", "color", "recur", "recur_until", "date"]) if (d[k] !== e[k]) body[k] = d[k];
+      for (const k of ["kind", "shared", "label_id", "recur", "recur_until", "date"]) if (d[k] !== e[k]) body[k] = d[k];
       if (body.recur === "none") delete body.recur_until;
       if (Object.keys(body).length) send = () => api("PATCH", `/api/entries/${e.id}`, { ...body, occurrence: e.date }, { keepalive: true });
     } else {
@@ -325,8 +326,8 @@ function openPanel(day, entry = null, focus = "text") {
     mood.note = note;
     save(() => api("PUT", `/api/moods/${day}`, { score: mood.score, note }, { keepalive: true }), note);
   }
-  const outside = (e) => { if (!el.contains(e.target) && !e.target.closest("#toast")) finish(); };
-  const escape = (e) => { if (e.key === "Escape") finish(); };
+  const outside = (e) => { if (!el.contains(e.target) && !e.target.closest("#toast, dialog")) finish(); };
+  const escape = (e) => { if (e.key === "Escape" && !document.querySelector("dialog[open]")) finish(); };
   function finish() {
     if (panel?.el !== el) return;
     commit(); commitSpend(); commitMood();
@@ -350,7 +351,7 @@ function openPanel(day, entry = null, focus = "text") {
   }
 
   document.body.append(el);
-  panel = { el, finish, commit, refresh: () => { drawList(); drawExtra(); place(); } };
+  panel = { el, finish, commit, tools: () => { drawTools(); place(); }, refresh: () => { drawList(); drawExtra(); place(); } };
   drawExtra();
   load_(entry);
   if (focus === "text") input.focus({ preventScroll: true });
@@ -364,7 +365,7 @@ function openPanel(day, entry = null, focus = "text") {
     load_(null);
     const ok = await attempt(async () => { await api("DELETE", `/api/entries/${e.id}${onlyThis ? `?occurrence=${e.date}` : ""}`); return true; });
     if (ok && e.recur === "none") toast("Voce eliminata", () => save(async () => {
-      const { id } = await api("POST", "/api/entries", { text: textOf(e), date: e.date, kind: e.kind, shared: e.shared, color: e.color });
+      const { id } = await api("POST", "/api/entries", { text: textOf(e), date: e.date, kind: e.kind, shared: e.shared, label_id: e.label_id });
       if (e.done) await api("PATCH", `/api/entries/${id}`, { done: true });
     }, e.title), "Annulla");
     load(true);

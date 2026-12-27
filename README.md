@@ -3,6 +3,7 @@
 Agenda e diario personale da usare soprattutto su iPad: si installa sul proprio server con Docker e si entra con Google.
 
 - **Calendario** mensile e settimanale: si tocca una casella e si scrive. `15:30 dentista` diventa un impegno con orario. Cose da fare da spuntare, ripetizioni, colori, spostamento col dito, ricerca.
+- **Etichette personali** per impegni e turni: nome, colore e icona a scelta, cercata in italiano.
 - **Calendario condiviso** tra tutte le persone invitate, accanto a quello personale.
 - **Giorno**: colonna degli orari, turni di lavoro, frase del giorno, umore, menù, sport o riposo, acqua, note.
 - **Mese**: spese, obiettivi, cose preferite, grafico dell'umore, scheda di allenamento (PDF o foto), oroscopo da scrivere o incollare.
@@ -87,7 +88,9 @@ docker compose start agenda
 
 ## Privacy
 
-Ogni persona vede solo i propri dati, più il calendario condiviso. L'amministratore gestisce gli inviti e dall'app non vede i dati altrui, ma chi ha accesso al server può leggere il database, che non è cifrato. Il servizio non contatta siti esterni, a parte Google per l'accesso.
+Ogni persona vede solo i propri dati, più il calendario condiviso. L'amministratore gestisce gli inviti e dall'app non vede i dati altrui, ma chi ha accesso al server può leggere il database, che non è cifrato. Il servizio non contatta siti esterni, a parte Google per l'accesso e [Iconify](https://iconify.design) quando si cerca un'icona per un'etichetta: riceve dal server solo la parola cercata.
+
+Le icone vengono da Fluent Emoji e Tabler (MIT), Flat Color Icons (MIT) e Material Design Icons (Apache 2.0).
 
 ## Sviluppo
 

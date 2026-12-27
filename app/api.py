@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from . import config
+from . import config, icons
 from .auth import admin_user, current_user
 from .db import get_db
 from .files import file_path
@@ -21,10 +21,10 @@ router = APIRouter(prefix="/api")
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
 Note = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
 Day = date  # alias: nei modelli il campo "date" nasconderebbe il tipo
+Time = Annotated[str, StringConstraints(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
 Month = Annotated[str, Query(pattern=r"^[12]\d{3}-(0[1-9]|1[0-2])$")]
 Cents = Annotated[int, Field(gt=0, le=100_000_000)]
 Kind = Literal["event", "todo"]
-Color = Literal["none", "blue", "green", "orange", "pink"]
 Recur = Literal["none", "daily", "weekly", "biweekly", "monthly", "yearly"]
 Category = Literal[tuple(config.EXPENSE_CATEGORIES)]
 
@@ -78,7 +78,7 @@ class EntryIn(Body):
     date: Day
     kind: Kind = "event"
     shared: bool = False
-    color: Color = "none"
+    label_id: int | None = None
     recur: Recur = "none"
     recur_until: Day | None = None
 
@@ -88,7 +88,7 @@ class EntryPatch(Body):
     date: Day | None = None
     kind: Kind | None = None
     shared: bool | None = None
-    color: Color | None = None
+    label_id: int | None = None
     recur: Recur | None = None
     recur_until: Day | None = None
     done: bool | None = None
@@ -109,6 +109,14 @@ def set_exception(db, entry_id: int, day: str, column: Literal["skipped", "done"
                (entry_id, day, value))
 
 
+def label_fields(db, label_id: int | None, user) -> dict:
+    """L'icona e il colore si copiano nella voce: così li vede anche chi riceve una voce condivisa."""
+    if label_id is None:
+        return {"label_id": None, "icon": "", "color": "none"}
+    label = own_row(db, "labels", label_id, user)
+    return {"label_id": label_id, "icon": label["icon"], "color": label["color"]}
+
+
 def insert_entry(db, fields: dict) -> int:
     return db.execute(f"INSERT INTO entries ({', '.join(fields)}) VALUES ({', '.join('?' * len(fields))})",
                       tuple(fields.values())).lastrowid
@@ -120,7 +128,8 @@ def calendar(start: date, end: date, user=Depends(current_user), db=Depends(get_
         raise HTTPException(422, "Intervallo non valido")
     a, b = start.isoformat(), end.isoformat()
     rows = db.execute(
-        """SELECT e.*, u.name AS owner FROM entries e LEFT JOIN users u ON u.id = e.owner_id
+        """SELECT e.*, u.name AS owner, l.name AS label, l.user_id AS label_owner FROM entries e
+           LEFT JOIN users u ON u.id = e.owner_id LEFT JOIN labels l ON l.id = e.label_id
            WHERE (e.owner_id = ? OR e.shared = 1) AND e.date <= ?
              AND (e.recur != 'none' OR e.date >= ?)
              AND (e.recur_until IS NULL OR e.recur_until >= ?)""", (user["id"], b, a, a)).fetchall()
@@ -137,7 +146,8 @@ def calendar(start: date, end: date, user=Depends(current_user), db=Depends(get_
                     continue
                 done = bool(exc and exc["done"])
             entries.append({"id": r["id"], "date": day, "time": r["time"], "title": r["title"],
-                            "kind": r["kind"], "done": done, "color": r["color"], "shared": bool(r["shared"]),
+                            "kind": r["kind"], "done": done, "color": r["color"], "icon": r["icon"], "label": r["label"],
+                            "label_id": r["label_id"] if r["label_owner"] == user["id"] else None, "shared": bool(r["shared"]),
                             "recur": r["recur"], "recur_until": r["recur_until"],
                             "mine": r["owner_id"] in (user["id"], None), "owner": r["owner"]})
     entries.sort(key=lambda e: (e["date"], e["time"] is None, e["time"] or "", e["id"]))
@@ -146,9 +156,10 @@ def calendar(start: date, end: date, user=Depends(current_user), db=Depends(get_
                        (user["id"], a, b))
     spend = db.execute("SELECT date, SUM(amount_cents) AS cents FROM expenses "
                        "WHERE user_id = ? AND date BETWEEN ? AND ? GROUP BY date", (user["id"], a, b))
-    shifts = db.execute('SELECT id, date, start, "end", label, icon FROM shifts '
-                        "WHERE user_id = ? AND date BETWEEN ? AND ? ORDER BY start", (user["id"], a, b))
-    return {"entries": entries, "shifts": [dict(r) for r in shifts],
+    shifts = [dict(r) for r in db.execute(
+        'SELECT id, date, start, "end", label, icon, color, label_id FROM shifts '
+        "WHERE user_id = ? AND date BETWEEN ? AND ? ORDER BY start", (user["id"], a, b))]
+    return {"entries": entries, "shifts": shifts, "icons": icons.stored(db, shifts + entries),
             "moods": {m["date"]: {"score": m["score"], "note": m["note"]} for m in moods},
             "spend": {s["date"]: s["cents"] for s in spend}}
 
@@ -158,7 +169,7 @@ def create_entry(body: EntryIn, user=Depends(current_user), db=Depends(get_db)):
     time, title = parse_text(body.text)
     return {"id": insert_entry(db, {
         "owner_id": user["id"], "shared": body.shared, "date": body.date.isoformat(), "time": time,
-        "title": title, "kind": body.kind, "color": body.color, "recur": body.recur,
+        "title": title, "kind": body.kind, **label_fields(db, body.label_id, user), "recur": body.recur,
         "recur_until": body.recur_until.isoformat() if body.recur_until else None})}
 
 
@@ -167,8 +178,10 @@ def edit_entry(entry_id: int, body: EntryPatch, user=Depends(current_user), db=D
     row = visible_entry(db, entry_id, user)
     f = body.model_dump(mode="json", exclude_unset=True)
     occurrence = f.pop("occurrence", None)
-    # null ha senso solo per togliere la data di fine
-    f = {k: v for k, v in f.items() if v is not None or k == "recur_until"}
+    # null ha senso solo per togliere la data di fine o l'etichetta
+    f = {k: v for k, v in f.items() if v is not None or k in ("recur_until", "label_id")}
+    if "label_id" in f:
+        f |= label_fields(db, f["label_id"], user)
     if "text" in f:
         f["time"], f["title"] = parse_text(f.pop("text"))
     if "shared" in f and f["shared"] != bool(row["shared"]):
@@ -399,8 +412,8 @@ def delete_media(media_id: int, user=Depends(current_user), db=Depends(get_db)):
 # ---------------------------------------------------------------- esportazione
 
 EXPORTS = {
-    "calendario": "SELECT date, time, title, kind, done, color, shared, recur, recur_until "
-                  "FROM entries WHERE owner_id = ? ORDER BY date, time",
+    "calendario": "SELECT date, time, title, kind, done, (SELECT name FROM labels WHERE id = label_id) AS label, "
+                  "shared, recur, recur_until FROM entries WHERE owner_id = ? ORDER BY date, time",
     "spese": "SELECT date, amount_cents, category, note FROM expenses WHERE user_id = ? ORDER BY date",
     "umore": "SELECT date, score, note FROM moods WHERE user_id = ? ORDER BY date",
     "libreria": "SELECT type, title, creator, status, favorite, rating, season, episode, finished_on, notes "
@@ -409,6 +422,7 @@ EXPORTS = {
     "budget": "SELECT category, amount_cents FROM budgets WHERE user_id = ?",
     "pagine": "SELECT period, field, body FROM pages WHERE user_id = ? ORDER BY period, field",
     "turni": 'SELECT date, start, "end", label, icon FROM shifts WHERE user_id = ? ORDER BY date, start',
+    "etichette": "SELECT name, icon, color FROM labels WHERE user_id = ? ORDER BY id",
     "obiettivi": "SELECT period, area, text, done FROM goals WHERE user_id = ? ORDER BY period",
     "locali": "SELECT name, kind, city, visited, favorite, summer, notes FROM places WHERE user_id = ? ORDER BY name",
     "feste_viaggi": "SELECT id, kind, title, place, date_from, date_to, budget_cents, notes FROM plans WHERE user_id = ?",

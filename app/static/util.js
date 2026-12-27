@@ -77,9 +77,27 @@ export function parseMoney(text) {
   return /^\d+(\.\d{1,2})?$/.test(t) && +t > 0 ? Math.round(+t * 100) : null;
 }
 
-/** Colore di un turno in base al simbolo, uguale in tutte le pagine */
-const SHIFT_COLORS = { "🏥": "#0f766e", "💼": "#2459c4", "🏠": "#2e7d32", "💻": "#6b4bc4", "📞": "#b83c0b", "🌙": "#434a94" };
-export const paintShift = (el, shift) => { el.style.setProperty("--shift", SHIFT_COLORS[shift.icon]); return el; };
+/** Colore dell'etichetta di un turno */
+export const paintShift = (el, shift) => { el.style.setProperty("--shift", shift.color); return el; };
+
+// ---- icone delle etichette: un'emoji, oppure "raccolta:nome" con il disegno mandato dal server
+const icons = new Map();
+/** I disegni a un solo colore diventano bianchi, perché stanno sempre sul colore dell'etichetta. */
+export const addIcons = (map) => { for (const [k, svg] of Object.entries(map || {})) icons.set(k, `data:image/svg+xml,${encodeURIComponent(svg.replaceAll("currentColor", "#fff"))}`); };
+export const iconOf = (name) => (icons.has(name) ? h("img", { class: "icon", src: icons.get(name), alt: "" }) : h("span", { class: "icon-emoji", "aria-hidden": "true" }, name.includes(":") ? "•" : name));
+/** Colora una voce con la sua etichetta e ne ritorna l'icona, da mettere prima del testo. */
+export function tagOf(el, e) {
+  if (!e.icon) return null;
+  el.classList.add("labelled");
+  paintShift(el, e);
+  return h("span", { class: "tag-icon", title: e.label || null }, iconOf(e.icon));
+}
+/** Impegni, turni, umore e spese di un periodo */
+export async function getCalendar(start, end) {
+  const out = await api("GET", `/api/calendar?start=${start}&end=${end}`);
+  addIcons(out.icons);
+  return out;
+}
 
 export const MOODS = [null, ["😞", "Pessimo"], ["🙁", "Giù"], ["😐", "Così così"], ["🙂", "Bene"], ["😄", "Ottimo"]];
 

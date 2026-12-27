@@ -1,4 +1,4 @@
-import { h, api, attempt, toast, today, fmt, money, monthNav, pageField, upload, daysIn, paintShift, MOODS } from "./util.js";
+import { h, api, attempt, toast, today, fmt, money, monthNav, pageField, upload, daysIn, paintShift, iconOf, tagOf, getCalendar, MOODS } from "./util.js";
 import { moodChart } from "./charts.js";
 import { goalList } from "./goals.js";
 import { stat } from "./expenses.js";
@@ -38,14 +38,15 @@ export function mount(root, me, param) {
     return h("div", { class: "rows month-list" }, days.map((d) => h("a", { class: `row${d === today() ? " now" : ""}`, href: `#giorno/${d}` },
       h("span", { class: "when" }, fmt(d, { weekday: "short", day: "numeric" })),
       h("span", { class: "chips" },
-        shifts.filter((s) => s.date === d).map((s) => paintShift(h("span", { class: "chip on" }, `${s.icon} ${s.label} ${s.start}–${s.end}`), s)),
-        entries.filter((e) => e.date === d).map((e) => h("span", { class: `chip c-${e.color}${e.shared ? " shared" : ""}${e.done ? " done" : ""}` },
-          e.kind === "todo" && (e.done ? "✓ " : "○ "), e.time && h("b", {}, `${e.time} `), e.title))))));
+        shifts.filter((s) => s.date === d).map((s) => paintShift(h("span", { class: "chip on" }, iconOf(s.icon), ` ${s.label} ${s.start}–${s.end}`), s)),
+        entries.filter((e) => e.date === d).map((e) => tagged(e, h("span", { class: `chip c-none${e.shared ? " shared" : ""}${e.done ? " done" : ""}` },
+          e.kind === "todo" && (e.done ? "✓ " : "○ "), e.time && h("b", {}, `${e.time} `), e.title)))))));
   }
+  const tagged = (e, el) => { const tag = tagOf(el, e); if (tag) el.prepend(tag); return el; };
 
   attempt(async () => {
     const [page, exp, mood, cal] = await Promise.all([api("GET", `/api/pages/${month}`), api("GET", `/api/expenses?month=${month}`), api("GET", `/api/moods?month=${month}`),
-      api("GET", `/api/calendar?start=${month}-01&end=${month}-${daysIn(month)}`)]);
+      getCalendar(`${month}-01`, `${month}-${daysIn(month)}`)]);
     if (gone) return;
     const total = exp.items.reduce((t, x) => t + x.amount_cents, 0), byCat = {};
     for (const x of exp.items) byCat[x.category] = (byCat[x.category] || 0) + x.amount_cents;

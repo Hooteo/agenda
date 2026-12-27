@@ -18,13 +18,19 @@ def test_testi_delle_pagine(people):
 
 
 def test_turni(people):
-    c = people(A)
-    s = {"date": "2027-01-05", "start": "08:00", "end": "13:00", "label": "Ambulatorio", "icon": "🏥"}
+    c, b = people(A), people(B)
+    label = c.post("/api/labels", json={"name": "Ambulatorio", "icon": "🏥", "color": "#0f766e"}).json()
+    s = {"date": "2027-01-05", "start": "08:00", "end": "13:00", "label_id": label["id"]}
     i = c.post("/api/shifts", json=s).json()["id"]
     assert c.put(f"/api/shifts/{i}", json={**s, "end": "14:00"}).status_code == 200
-    assert c.get("/api/calendar", params=JAN).json()["shifts"] == [{"id": i, **s, "end": "14:00"}]
-    assert people(B).get("/api/calendar", params=JAN).json()["shifts"] == []
+    assert c.get("/api/calendar", params=JAN).json()["shifts"] == [
+        {"id": i, **s, "end": "14:00", "label": "Ambulatorio", "icon": "🏥", "color": "#0f766e"}]
+    assert b.get("/api/calendar", params=JAN).json()["shifts"] == []
+    assert b.post("/api/shifts", json=s).status_code == 404  # etichetta di un'altra persona
+    assert b.put(f"/api/shifts/{i}", json=s).status_code == b.delete(f"/api/shifts/{i}").status_code == 404
     assert c.post("/api/shifts", json={**s, "end": "25:00"}).status_code == 422
+    assert c.post("/api/shifts", json={**s, "label_id": None}).status_code == 422
+    assert c.delete(f"/api/shifts/{i}").status_code == 204
 
 
 def test_dati_separati_in_ogni_elenco(people):

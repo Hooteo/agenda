@@ -9,8 +9,8 @@
   --line: color-mix(in srgb, var(--accent) 17%, #e3e5ea);
   --press: color-mix(in srgb, var(--accent) 20%, var(--paper));
   --data: #257de0; --grid: #e7e7e7; --axis: #b4b8c2;
-  --blue-bg: #cfe2fc; --green-bg: #c9ecd0; --orange-bg: #ffd9c2; --pink-bg: #fbd0e1; --shared-bg: #dcd3fb; --none-bg: #e6e9ee;
-  --blue: #257de0; --green: #008a17; --orange: #f47230; --pink: #ee7fac; --shared: #6a4ce2; --none: #7f8896;
+  --shared-bg: #dcd3fb; --none-bg: #e6e9ee;
+  --blue: #257de0;
   --round: ui-rounded, "SF Pro Rounded", "Segoe UI Variable Display", system-ui, sans-serif;
   --hand: "Noteworthy", "Bradley Hand", "Segoe Print", cursive;
   --shadow: 0 1px 2px rgb(28 34 51 / .07), 0 4px 14px rgb(28 34 51 / .06);
@@ -33,8 +33,8 @@
     --accent: var(--light); --fill: var(--light); --on-accent: #14161c; --danger: #ff8b8b; --over: #eb6263;
     --line: color-mix(in srgb, var(--accent) 14%, #2b2f3a);
     --data: #338ced; --grid: #323643; --axis: #4d5262;
-    --blue-bg: #1b3f69; --green-bg: #174a24; --orange-bg: #5e321a; --pink-bg: #5e2740; --shared-bg: #413576; --none-bg: #343946;
-    --blue: #338ced; --green: #0aac23; --orange: #e76624; --pink: #e24d8b; --shared: #9887ef; --none: #8d95a5;
+    --shared-bg: #413576; --none-bg: #343946;
+    --blue: #338ced;
     --shadow: 0 0 0 1px rgb(255 255 255 / .05);
   }
 }
@@ -104,12 +104,8 @@ main.calendario { display: flex; flex-direction: column; overflow: hidden; paddi
 .cell-head .empty { opacity: .45; }
 .list { flex: 1; min-height: 0; overflow: hidden; }
 .entry { position: relative; display: flex; align-items: center; height: calc(var(--row) - 2px); margin-bottom: 2px; border-radius: 7px; font-size: 13px; font-weight: 500; overflow: hidden; background: var(--c-bg); }
-.c-none { --c: var(--none); --c-bg: var(--none-bg); }
-.c-blue { --c: var(--blue); --c-bg: var(--blue-bg); }
-.c-green { --c: var(--green); --c-bg: var(--green-bg); }
-.c-orange { --c: var(--orange); --c-bg: var(--orange-bg); }
-.c-pink { --c: var(--pink); --c-bg: var(--pink-bg); }
-.entry.shared { --c: var(--shared); --c-bg: var(--shared-bg); }
+.c-none { --c-bg: var(--none-bg); }
+.entry.shared { --c-bg: var(--shared-bg); }
 .entry button { min-height: 0; border: 0; background: none; height: 100%; }
 .entry .text { flex: 1; min-width: 0; padding: 0 7px; text-align: left; font-weight: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .entry time { font-weight: 650; margin-right: 4px; font-variant-numeric: tabular-nums; }
@@ -134,11 +130,6 @@ main.calendario { display: flex; flex-direction: column; overflow: hidden; paddi
 .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; font-size: 14px; }
 .tools button { padding: 0 11px; }
 .tools .actions { width: 100%; }
-.colors { display: flex; align-items: center; }
-.colors .dot { width: 36px; padding: 0; border: 0; background: none; display: grid; place-items: center; }
-.dot::before { content: ""; width: 22px; height: 22px; border-radius: 50%; background: var(--c); }
-.dot[aria-pressed="true"]::before { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text); }
-.colors .muted { margin-left: 6px; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .actions .primary { margin-left: auto; }
 .panel-row { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; display: grid; gap: 8px; }
@@ -271,9 +262,27 @@ a.row { color: inherit; text-decoration: none; }
 .shifts { display: flex; flex-wrap: wrap; gap: 8px; }
 .shift { background: var(--shift); border-color: var(--shift); color: #fff; display: flex; align-items: center; gap: 8px; }
 .shift:active { background: var(--shift); opacity: .85; }
-.shift-icon { font-size: 20px; }
-.free-add { display: flex; gap: 8px; }
-.free-add input { flex: 1; }
+.labelled:not(.shared) { background: color-mix(in srgb, var(--shift) 24%, var(--paper)); }
+.tag-icon { display: inline-grid; place-items: center; width: 18px; height: 18px; margin-right: 5px; border-radius: 5px; background: var(--shift); font-size: 11px; line-height: 1; vertical-align: middle; position: relative; top: -1px; }
+.panel .tag-icon, .day-page .tag-icon { width: 24px; height: 24px; font-size: 15px; }
+.tools .label-picker { width: 100%; }
+img.icon { width: 1.25em; height: 1.25em; vertical-align: -.25em; }
+.shift .icon, .shift .icon-emoji { font-size: 20px; }
+.label-preview { padding: 10px 14px; border-radius: 10px; justify-self: start; }
+.label-colors { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; }
+.label-colors button { padding: 0; background: var(--shift); border: 3px solid var(--surface); outline: 1px solid var(--line); }
+.label-colors button[aria-pressed="true"] { outline: 3px solid var(--text); }
+.icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); gap: 6px; max-height: 236px; overflow-y: auto; padding: 3px; }
+.icon-grid button, .icon-grid button[aria-pressed="true"] { height: 48px; padding: 0; font-size: 24px; background: var(--shift); border: 0; }
+.icon-grid button[aria-pressed="true"] { outline: 3px solid var(--text); }
+.label-picker { display: flex; flex-wrap: wrap; gap: 8px; }
+.label-picker button { display: flex; align-items: center; gap: 7px; border: 2px solid var(--shift); overflow-wrap: anywhere; text-align: left; }
+.label-picker button.new { border: 1px dashed var(--muted); }
+.label-picker button[aria-pressed="true"] { background: var(--shift); border-color: var(--shift); color: #fff; }
+.label-picker button[aria-pressed="false"] img.icon { background: var(--shift); border-radius: 6px; padding: 2px; }
+.free-add { display: flex; flex-wrap: wrap; gap: 8px; }
+.free-add input { flex: 1 0 100%; }
+.free-add select { flex: 1; min-width: 0; }
 .slot { display: flex; border-top: 1px solid var(--line); min-height: 42px; }
 .slot .hour { width: 58px; flex: none; padding: 10px 0 0 8px; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .slot.on-shift { background: color-mix(in srgb, var(--shift) 13%, var(--paper)); box-shadow: inset 5px 0 0 var(--shift); }
@@ -312,4 +321,3 @@ a.row { color: inherit; text-decoration: none; }
 .chip.done { text-decoration: line-through; opacity: .65; }
 @media (max-width: 760px) { .day-page { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 699px) { .shift-tag { height: 32px; font-size: 14px; align-self: start; } }
-@media (max-width: 760px) { .free-add { flex-wrap: wrap; } .free-add input { flex: 1 0 100%; } .free-add select { flex: 1; } }

@@ -1,7 +1,7 @@
-import { h, api, attempt, toast, today, addDays, dayName, money, autosave, pageField, savePage, dialog, field, select, tick, paintShift, MOODS } from "./util.js";
+import { h, api, attempt, toast, today, addDays, dayName, money, autosave, pageField, savePage, dialog, field, select, tick, paintShift, iconOf, tagOf, getCalendar, MOODS } from "./util.js";
+import { getLabels, labelPicker } from "./labels.js";
 import { phraseFor } from "./phrases.js";
 
-const ICONS = [["🏥", "🏥 Ambulatorio"], ["💼", "💼 Lavoro"], ["🏠", "🏠 Da casa"], ["💻", "💻 Computer"], ["📞", "📞 Reperibilità"], ["🌙", "🌙 Notte"]];
 const GLASS = 250, GLASSES = 10;
 const hour = (t) => +t.slice(0, 2);
 
@@ -13,7 +13,7 @@ export function mount(root, me, param) {
   let data;
 
   const load = () => attempt(async () => {
-    data = await api("GET", `/api/calendar?start=${day}&end=${day}`);
+    data = await getCalendar(day, day);
     drawHours();
   });
 
@@ -27,18 +27,18 @@ export function mount(root, me, param) {
     slots.set(h24, { row, items });
     return row;
   }
-  function addWriter(input, toText, kind) {
+  function addWriter(input, toText, extra) {
     const send = async () => {
       const text = input.value.trim();
       if (!text) return;
       input.value = "";
       try {
-        await api("POST", "/api/entries", { text: toText(text), date: day, kind: kind ? kind() : "event" }, { keepalive: true });
+        await api("POST", "/api/entries", { text: toText(text), date: day, kind: "event", ...extra?.() }, { keepalive: true });
       } catch (e) { input.value = text; toast(`Non salvato: ${e.message}`); return; }
       load();
     };
     // Negli orari salva anche passando a un altro campo. Dove si sceglie il tipo no: prima va potuto scegliere.
-    if (!kind) input.addEventListener("change", send);
+    if (!extra) input.addEventListener("change", send);
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") send(); });
     writers.push(send);
     return send;
@@ -57,46 +57,52 @@ export function mount(root, me, param) {
       row.classList.toggle("on-shift", !!shift);
       if (shift) paintShift(row, shift);
       items.replaceChildren(...data.shifts.filter((s) => hour(s.start) === i).map((s) => paintShift(h("button", { class: "shift-line", onclick: () => editShift(s) },
-        `${s.icon} ${s.label}`, h("span", {}, `${s.start}–${s.end}`)), s)),
+        h("b", {}, iconOf(s.icon), ` ${s.label}`), h("span", {}, `${s.start}–${s.end}`)), s)),
       ...data.entries.filter((e) => e.time && hour(e.time) === i).map(entry));
     }
     untimed.replaceChildren(...data.entries.filter((e) => !e.time).map(entry));
     shiftBox.replaceChildren(...data.shifts.map((s) => paintShift(h("button", { class: "shift", onclick: () => editShift(s) },
-      h("span", { class: "shift-icon" }, s.icon), h("span", {}, h("b", {}, s.label), ` ${s.start}–${s.end}`)), s)),
+      iconOf(s.icon), h("span", {}, h("b", {}, s.label), ` ${s.start}–${s.end}`)), s)),
       h("button", { onclick: () => editShift() }, data.shifts.length ? "+ Altro turno" : "+ Aggiungi turno"));
   }
   function entry(e) {
-    return h("div", { class: `entry c-${e.color}${e.shared ? " shared" : ""}${e.done ? " done" : ""}` },
+    const row = h("div", { class: `entry c-none${e.shared ? " shared" : ""}${e.done ? " done" : ""}` },
       e.kind === "todo" && h("button", { class: "check", role: "checkbox", "aria-checked": String(e.done), "aria-label": `Fatto: ${e.title}`,
         onclick: () => attempt(async () => { await api("PATCH", `/api/entries/${e.id}`, { done: !e.done, occurrence: day }); load(); }) }),
       h("button", { class: "text", onclick: () => editEntry(e) }, e.time && h("time", {}, e.time), e.title, e.recur !== "none" && " ↻"));
+    const tag = tagOf(row, e);
+    if (tag) row.querySelector(".text").prepend(tag);
+    return row;
   }
-  function editEntry(e) {
+  const editEntry = (e) => attempt(async () => {
+    const label = labelPicker(await getLabels(), e.label_id, { optional: true, onlabels: load });
     const text = h("input", { type: "text", required: true, maxlength: 300, value: (e.time ? `${e.time} ` : "") + e.title });
     const kind = select([["event", "Impegno"], ["todo", "Cosa da fare"]], e.kind), date = h("input", { type: "date", required: true, value: day });
     const shared = h("input", { type: "checkbox", checked: e.shared, disabled: !e.mine });
     const repeats = e.recur !== "none";
-    dialog("Modifica voce", [field("Testo", text), h("div", { class: "two" }, field("Tipo", kind), field("Giorno", date)), tick("Condiviso con tutti", shared),
+    dialog("Modifica voce", [field("Testo", text), h("div", { class: "two" }, field("Tipo", kind), field("Giorno", date)), tick("Condiviso con tutti", shared), label.box,
       repeats && h("p", { class: "muted" }, "Si ripete: il testo cambia in tutte le ripetizioni; giorno ed eliminazione valgono solo per questa.")],
     async () => {
-      await api("PATCH", `/api/entries/${e.id}`, { text: text.value, kind: kind.value, date: date.value, ...(e.mine && { shared: shared.checked }), occurrence: day });
+      await api("PATCH", `/api/entries/${e.id}`, { text: text.value, kind: kind.value, date: date.value, ...(e.mine && { shared: shared.checked }), ...(label.value() !== e.label_id && { label_id: label.value() }), occurrence: day });
       load();
     }, async () => { await api("DELETE", `/api/entries/${e.id}${repeats ? `?occurrence=${day}` : ""}`); load(); });
-  }
-  function editShift(s) {
-    const last = JSON.parse(localStorage.lastShift || "null") || { start: "08:00", end: "13:00", label: "Ambulatorio", icon: "🏥" };
-    const v = s || last;
+  });
+  const editShift = (s) => attempt(async () => {
+    const labels = await getLabels();
+    const last = JSON.parse(localStorage.lastShift || "null") || {};
+    const v = s || { start: "08:00", end: "13:00", ...last };
     const start = h("input", { type: "time", required: true, value: v.start }), end = h("input", { type: "time", required: true, value: v.end });
-    const label = h("input", { type: "text", required: true, maxlength: 60, value: v.label });
-    const icon = select(ICONS, v.icon, { onchange: () => { if (ICONS.some(([, t]) => t.slice(t.indexOf(" ") + 1) === label.value)) { const t = ICONS.find(([i]) => i === icon.value)[1]; label.value = t.slice(t.indexOf(" ") + 1); } } });
-    dialog(s ? "Modifica turno" : "Turno di lavoro", [h("div", { class: "two" }, field("Dalle", start), field("Alle", end)),
-      h("div", { class: "two" }, field("Simbolo", icon), field("Etichetta", label))], async () => {
-      const body = { start: start.value.slice(0, 5), end: end.value.slice(0, 5), label: label.value, icon: icon.value };
+    const known = labels.some((l) => l.id === v.label_id);
+    const label = labelPicker(labels, known ? v.label_id : s ? null : labels[0]?.id ?? null, { onlabels: load });
+    dialog(s ? "Modifica turno" : "Nuovo turno", [h("div", { class: "two" }, field("Dalle", start), field("Alle", end)),
+      s && !known && h("p", { class: "muted" }, `L'etichetta «${s.label}» non c'è più: il turno la tiene finché non ne scegli un'altra.`), label.box], async () => {
+      const body = { start: start.value.slice(0, 5), end: end.value.slice(0, 5), label_id: label.value() };
+      if (!s && !body.label_id) throw new Error("Scegli o crea un'etichetta");
       await api(s ? "PUT" : "POST", `/api/shifts${s ? `/${s.id}` : ""}`, { ...body, date: day });
       localStorage.lastShift = JSON.stringify(body);
       load();
     }, s && (async () => { await api("DELETE", `/api/shifts/${s.id}`); load(); }));
-  }
+  });
 
   // ---- riquadri della giornata
   function water(page) {
@@ -138,12 +144,13 @@ export function mount(root, me, param) {
   }
 
   attempt(async () => {
-    const [page, cal] = await Promise.all([api("GET", `/api/pages/${day}`), api("GET", `/api/calendar?start=${day}&end=${day}`)]);
+    const [page, cal, labels] = await Promise.all([api("GET", `/api/pages/${day}`), getCalendar(day, day), getLabels()]);
     if (!root.isConnected || gone) return;
     data = cal;
     const kind = select([["todo", "Da fare"], ["event", "Impegno"]], "todo", { "aria-label": "Tipo" });
+    const tag = select([["", "Senza etichetta"], ...labels.map((l) => [l.id, l.name])], "", { "aria-label": "Etichetta", hidden: !labels.length });
     const free = h("input", { type: "text", maxlength: 300, placeholder: "Cose da fare o impegni senza orario", "aria-label": "Aggiungi senza orario", enterkeyhint: "done" });
-    const addFree = addWriter(free, (t) => t, () => kind.value);
+    const addFree = addWriter(free, (t) => t, () => ({ kind: kind.value, label_id: +tag.value || null }));
     drawHours();
     const area = (name, label, rows, placeholder) => field(label, pageField("textarea", day, name, page[name], { rows, placeholder }));
     root.replaceChildren(
@@ -154,7 +161,7 @@ export function mount(root, me, param) {
       h("input", { type: "date", value: day, "aria-label": "Vai al giorno", onchange: (e) => e.target.value && go(e.target.value) })),
       h("div", { class: "page wide day-page" },
         h("section", { class: "card schedule" }, shiftBox,
-          h("div", { class: "free" }, untimed, h("div", { class: "free-add" }, free, kind, h("button", { class: "primary", onclick: addFree }, "Aggiungi"))), hours),
+          h("div", { class: "free" }, untimed, h("div", { class: "free-add" }, free, kind, tag, h("button", { class: "primary", onclick: addFree }, "Aggiungi"))), hours),
         h("div", { class: "day-side" },
           h("section", { class: "card phrase" }, pageField("textarea", day, "phrase", page.phrase || phraseFor(day), { rows: 2, "aria-label": "Frase del giorno" })),
           mood(),

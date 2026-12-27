@@ -89,6 +89,18 @@ CREATE TABLE IF NOT EXISTS pages (
   body TEXT NOT NULL,
   PRIMARY KEY (user_id, period, field)
 );
+-- Icone scelte dagli utenti, scaricate una volta sola. Le emoji non passano da qui.
+CREATE TABLE IF NOT EXISTS icons (
+  name TEXT PRIMARY KEY,
+  svg TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS labels (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  icon TEXT NOT NULL,
+  color TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS shifts (
   id INTEGER PRIMARY KEY,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -168,7 +180,39 @@ def init() -> None:
     con = connect()
     con.execute("PRAGMA journal_mode = WAL")
     con.executescript(SCHEMA)
+    migrate(con)
+    con.commit()
     con.close()
+
+
+def migrate(con) -> None:
+    """Porta alle etichette personali i database creati prima: ognuno ritrova solo quelle che ha usato."""
+    if "label_id" in {c["name"] for c in con.execute("PRAGMA table_info(shifts)")}:
+        return
+    old_icons = {"🏥": "#0f766e", "💼": "#2459c4", "🏠": "#2e7d32", "💻": "#6b4bc4", "📞": "#b83c0b", "🌙": "#434a94"}
+    old_colors = {"blue": ("Lavoro", "💼", "#2459c4"), "green": ("Casa", "🏠", "#2e7d32"),
+                  "orange": ("Salute", "❤️", "#b83c0b"), "pink": ("Personale", "⭐", "#be2f6b")}
+    con.execute("BEGIN")
+    con.execute("ALTER TABLE shifts ADD COLUMN color TEXT NOT NULL DEFAULT '#51606f'")
+    con.execute("ALTER TABLE shifts ADD COLUMN label_id INTEGER REFERENCES labels(id) ON DELETE SET NULL")
+    con.execute("ALTER TABLE entries ADD COLUMN icon TEXT NOT NULL DEFAULT ''")
+    con.execute("ALTER TABLE entries ADD COLUMN label_id INTEGER REFERENCES labels(id) ON DELETE SET NULL")
+
+    def label(user_id, name, icon, color):
+        found = con.execute("SELECT id FROM labels WHERE user_id = ? AND name = ? AND icon = ?", (user_id, name, icon)).fetchone()
+        return found["id"] if found else con.execute(
+            "INSERT INTO labels (user_id, name, icon, color) VALUES (?, ?, ?, ?)", (user_id, name, icon, color)).lastrowid
+
+    for s in con.execute("SELECT DISTINCT user_id, label, icon FROM shifts").fetchall():
+        color = old_icons.get(s["icon"], "#51606f")
+        con.execute("UPDATE shifts SET label_id = ?, color = ? WHERE user_id = ? AND label = ? AND icon = ?",
+                    (label(s["user_id"], s["label"], s["icon"], color), color, *s))
+    # Nelle voci condivise il colore non si vedeva: lì non diventa un'etichetta.
+    con.execute("UPDATE entries SET color = 'none' WHERE shared = 1 OR owner_id IS NULL")
+    for e in con.execute("SELECT DISTINCT owner_id, color FROM entries WHERE color != 'none'").fetchall():
+        name, icon, color = old_colors[e["color"]]
+        con.execute("UPDATE entries SET label_id = ?, icon = ?, color = ? WHERE owner_id = ? AND color = ?",
+                    (label(e["owner_id"], name, icon, color), icon, color, *e))
 
 
 def get_db():
