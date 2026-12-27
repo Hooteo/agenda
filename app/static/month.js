@@ -32,7 +32,7 @@ export function mount(root, me, param) {
     return box;
   }
 
-  /** Turni, impegni e cose da fare, giorno per giorno */
+  /** Eventi, impegni e cose da fare, giorno per giorno */
   function agenda({ entries, shifts }) {
     const days = [...new Set([...entries, ...shifts].map((x) => x.date))].sort();
     if (!days.length) return h("p", { class: "muted" }, "Nessun impegno in questo mese. Scrivili nel calendario o nella pagina del giorno.");
@@ -57,7 +57,7 @@ export function mount(root, me, param) {
         stat("Spese del mese", money(total), `mese precedente: ${money(exp.prev_total)}`),
         stat("Umore medio", avg ? `${num(avg)} su 5` : "–", mood.prev_avg ? `mese precedente: ${num(mood.prev_avg)}` : "nessun confronto col mese precedente"),
         stat("Giorni con umore segnato", String(mood.items.length), `giorni buoni (4 o 5): ${mood.items.filter((m) => m.score > 3).length}`)),
-      h("section", { class: "card" }, h("h2", {}, "Impegni, turni e cose da fare"), agenda(cal)),
+      h("section", { class: "card" }, h("h2", {}, "Impegni, eventi e cose da fare"), agenda(cal)),
       h("div", { class: "pair" },
         h("section", { class: "card" }, h("h2", {}, "Obiettivi del mese"), goalList(month, "", "Nuovo obiettivo")),
         h("section", { class: "card" }, h("h2", {}, "Cose preferite del mese"), pageField("textarea", month, "favorites", page.favorites, { rows: 6, "aria-label": "Cose preferite del mese", placeholder: "Un momento, una canzone, un piatto…" }))),

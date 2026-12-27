@@ -4,6 +4,7 @@ import { getLabels, labelPicker } from "./labels.js";
 import { categorySelect } from "./categories.js";
 import { turn } from "./diary.js";
 import { noteField, recurSelect } from "./notes.js";
+import { shiftDialog, shiftButtons } from "./shifts.js";
 
 /** "08:00" diventa "8", "13:30" resta "13:30": nelle caselle lo spazio è poco */
 const shortTime = (t) => t.replace(/^0/, "").replace(":00", "");
@@ -79,6 +80,14 @@ function draw() {
   drawGrid();
 }
 
+/** Eventi con inizio e fine: la stessa finestra della pagina del giorno */
+const editShift = (day, s, draft, onsaved) => shiftDialog(day, s, async (saved) => {
+  if (saved) onsaved?.();
+  load(true);
+  labels = await getLabels();
+  panel?.tools();
+}, draft);
+
 const entriesOf = (day) => data.entries.filter((e) => e.date === day);
 
 function drawGrid() {
@@ -104,7 +113,7 @@ function cell(day) {
         onclick: () => openPanel(day, null, "mood") }, mood ? MOODS[mood.score][0] : "☺")),
     data.shifts.filter((s) => s.date === day).map((s) => {
       const tag = h("button", { class: "shift-tag", "aria-label": [`${s.label} ${s.start}–${s.end}`, s.note].filter(Boolean).join(", "),
-        onclick: () => { location.hash = `giorno/${day}`; } }, iconOf(s.icon), ` ${s.label} ${shortTime(s.start)}–${shortTime(s.end)}`);
+        onclick: () => editShift(day, s) }, iconOf(s.icon), ` ${s.label} ${shortTime(s.start)}–${shortTime(s.end)}`);
       noteOf(tag, s);
       return paintShift(tag, s);
     }),
@@ -223,7 +232,8 @@ function openPanel(day, entry = null, focus = "text") {
   const textOf = (e) => (e.time ? `${e.time} ` : "") + e.title;
   let edit = null, draft = fresh();
 
-  const list = h("div", { class: "panel-list" });
+  const list = h("div", { class: "panel-list" }), shifts = h("div", { class: "shifts" });
+  const kinds = h("div", { class: "group kinds", role: "group", "aria-label": "Che cosa aggiungi" });
   const input = h("input", { class: "write", type: "text", maxlength: 300, enterkeyhint: "done", autocomplete: "off",
     "aria-label": "Scrivi impegno o cosa da fare", oninput: () => note.refresh(),
     onkeydown: (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); commit(); } } });
@@ -241,7 +251,7 @@ function openPanel(day, entry = null, focus = "text") {
 
   const el = h("div", { class: "panel", role: "dialog", "aria-label": dayName(day) },
     h("header", {}, h("h2", {}, dayName(day)), h("a", { href: `#giorno/${day}` }, "Apri giornata"), h("button", { class: "close", "aria-label": "Chiudi", onclick: () => finish() }, "×")),
-    list, input, note.el, tools,
+    shifts, list, kinds, input, note.el, tools,
     h("div", { class: "panel-row" }, h("h3", {}, "Umore"), faces, moodNote),
     h("div", { class: "panel-row" }, h("h3", {}, "Spese ", spent),
       h("div", { class: "spend-form" }, amount, category, what, h("button", { "aria-label": "Aggiungi spesa", onclick: () => commitSpend() }, "+"))));
@@ -255,11 +265,18 @@ function openPanel(day, entry = null, focus = "text") {
     drawList(); drawTools(); place();
   }
   function drawList() {
+    shifts.replaceChildren(...shiftButtons(data.shifts.filter((s) => s.date === day), (s) => editShift(day, s)));
+    shifts.hidden = !shifts.children.length;
     list.replaceChildren(...entriesOf(day).map((e) => {
       const row = entryRow(e, async () => { if (edit?.id === e.id) return; input.focus(); commit(); load_(e); });
       if (edit?.id === e.id) row.classList.add("editing");
       return row;
     }));
+  }
+  /** Nuovo evento. Quello che si stava scrivendo diventa la nota dell'evento, senza finire due volte nel calendario. */
+  function newShift() {
+    const text = [input.value, note.input.value].map((t) => t.trim()).filter(Boolean).join(" · ").slice(0, 200);
+    editShift(day, null, text, () => load_(null));
   }
   function drawTools() {
     const keep = (e) => e.preventDefault(); // i pulsanti non chiudono la tastiera
@@ -267,9 +284,9 @@ function openPanel(day, entry = null, focus = "text") {
     const toggleBtn = (label, on, change, extra) => h("button", { "aria-pressed": String(on), onpointerdown: keep, onmousedown: keep,
       onclick: () => set(change), ...extra }, label);
     input.placeholder = draft.kind === "todo" ? "Scrivi una cosa da fare" : "Es. 15:30 dentista";
+    kinds.replaceChildren(...[toggleBtn("Impegno", draft.kind === "event", { kind: "event" }), toggleBtn("Da fare", draft.kind === "todo", { kind: "todo" }),
+      !edit && h("button", { "aria-haspopup": "dialog", onclick: newShift }, "Evento")].filter(Boolean));
     tools.replaceChildren(...[
-      h("div", { class: "group" },
-        toggleBtn("Impegno", draft.kind === "event", { kind: "event" }), toggleBtn("Da fare", draft.kind === "todo", { kind: "todo" })),
       toggleBtn("Condiviso", draft.shared, { shared: !draft.shared }, { disabled: !!edit && !edit.mine, class: "share" }),
       labelPicker(labels, draft.label_id, { optional: true, onlabels: (l) => { labels = l; load(true); }, onchange: (id) => { set({ label_id: id }); note.refresh(); } }).box,
       h("label", { class: "repeat" }, "Si ripete", recurSelect(draft.recur, { onchange: (e) => set({ recur: e.target.value }) })),

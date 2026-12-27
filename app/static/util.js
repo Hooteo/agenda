@@ -77,7 +77,7 @@ export function parseMoney(text) {
   return /^\d+(\.\d{1,2})?$/.test(t) && +t > 0 ? Math.round(+t * 100) : null;
 }
 
-/** Colore dell'etichetta di un turno */
+/** Colore dell'etichetta di un evento */
 export const paintShift = (el, shift) => { el.style.setProperty("--shift", shift.color); return el; };
 
 // ---- icone delle etichette: un'emoji, oppure "raccolta:nome" con il disegno mandato dal server
@@ -92,13 +92,13 @@ export function tagOf(el, e) {
   paintShift(el, e);
   return h("span", { class: "tag-icon", title: e.label || null }, iconOf(e.icon));
 }
-/** Seconda riga di un impegno o di un turno: che lezione è, in quale sala… */
+/** Seconda riga di un impegno o di un evento: che lezione è, in quale sala… */
 export function noteOf(el, x) {
   if (!x.note) return;
   el.classList.add("noted");
   (el.querySelector(".text") || el).append(h("span", { class: "note-line" }, x.note));
 }
-/** Impegni, turni, umore e spese di un periodo */
+/** Impegni, eventi, umore e spese di un periodo */
 export async function getCalendar(start, end) {
   const out = await api("GET", `/api/calendar?start=${start}&end=${end}`);
   addIcons(out.icons);

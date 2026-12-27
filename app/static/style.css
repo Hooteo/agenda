@@ -397,7 +397,7 @@ html.login #rings, html.login #cat, html.login #dog { display: none; }
 .found button { text-align: left; padding: 7px 12px; font-weight: 400; }
 .found button .sub { display: block; }
 
-/* ---------- note di impegni e turni */
+/* ---------- note di impegni ed eventi */
 .note-line { display: block; font-size: 12px; font-weight: 450; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; opacity: .82; }
 .grid .entry.noted { height: calc(var(--row) * 2 - 2px); }
 .grid .entry.noted .text { line-height: 1.35; }
@@ -468,6 +468,10 @@ html.login #rings, html.login #cat, html.login #dog { display: none; }
 /* il gattino si può toccare: solo il disegno, non il rettangolo attorno */
 #cat { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 #cat path, #cat ellipse { pointer-events: visiblePainted; }
+
+/* casella ingrandita: che cosa si aggiunge */
+.panel .kinds { display: flex; }
+.panel .kinds button { flex: 1; white-space: nowrap; }
 
 /* ---------- termini e privacy */
 .terms .page { max-width: 760px; }

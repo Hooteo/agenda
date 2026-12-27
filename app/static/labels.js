@@ -55,7 +55,7 @@ export function editLabel(label, onsaved) {
   }));
   show(COMMON);
   dialog(label ? "Modifica etichetta" : "Nuova etichetta", [preview, field("Nome", name), colors, field("Icona", query), note, grid,
-    label && h("p", { class: "muted" }, "La modifica vale anche per quello che hai già scritto. Se la elimini, impegni e turni restano.")],
+    label && h("p", { class: "muted" }, "La modifica vale anche per quello che hai già scritto. Se la elimini, impegni ed eventi restano.")],
   async () => {
     const out = await api(label ? "PUT" : "POST", `/api/labels${label ? `/${label.id}` : ""}`, { name: name.value, icon: v.icon, color: v.color });
     await onsaved(label ? label.id : out.id);
@@ -92,5 +92,5 @@ export function labelsCard(attempt) {
   });
   load();
   return h("section", { class: "card" }, h("h2", {}, "Le tue etichette"),
-    h("p", { class: "muted" }, "Le trovi pronte quando aggiungi impegni, cose da fare e turni. Toccane una per cambiarla o eliminarla. Ognuno ha le proprie."), box);
+    h("p", { class: "muted" }, "Le trovi pronte quando aggiungi impegni, cose da fare ed eventi. Toccane una per cambiarla o eliminarla. Ognuno ha le proprie."), box);
 }
