@@ -67,3 +67,14 @@ def test_file(people):
     assert a.get("/api/board").json() == [] and not file_path(board).exists()
     admin.delete(f"/api/admin/people/{A}", params={"delete_data": True})
     assert not file_path(f).exists()
+
+
+def test_scheda_e_dieta_separate(people):
+    c, month = people(A), {"month": "2027-01"}
+    up = lambda **q: c.post("/api/files", params={"name": "file.pdf", **month, **q}, content=b"%PDF-1.7 prova")
+    workout, diet = up().json()["id"], up(kind="diet").json()["id"]
+    ids = lambda **q: [f["id"] for f in c.get("/api/files", params={**month, **q}).json()]
+    assert (ids(), ids(kind="workout"), ids(kind="diet")) == ([workout], [workout], [diet])
+    assert c.get(f"/api/files/{diet}").headers["content-type"] == "application/pdf"
+    assert people(B).get("/api/files", params={**month, "kind": "diet"}).json() == []
+    assert up(kind="altro").status_code == 422

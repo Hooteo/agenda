@@ -1,7 +1,7 @@
-"""File caricati: schede di allenamento e immagini della vision board."""
+"""File caricati: schede di allenamento, diete e immagini della vision board."""
 import secrets
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse
@@ -11,6 +11,7 @@ from .auth import current_user
 from .db import get_db
 
 router = APIRouter(prefix="/api/files")
+Kind = Literal["workout", "diet"]
 MAX_BYTES = 15 * 1024 * 1024
 
 
@@ -34,7 +35,7 @@ def detect(data: bytes) -> str | None:
 @router.post("", status_code=201)
 async def upload(request: Request, name: Annotated[str, Query(min_length=1, max_length=200)],
                  month: Annotated[str | None, Query(pattern=r"^[12]\d{3}-(0[1-9]|1[0-2])$")] = None,
-                 user=Depends(current_user), db=Depends(get_db)):
+                 kind: Kind = "workout", user=Depends(current_user), db=Depends(get_db)):
     data = bytearray()
     async for chunk in request.stream():
         data += chunk
@@ -46,14 +47,16 @@ async def upload(request: Request, name: Annotated[str, Query(min_length=1, max_
     file_id = secrets.token_hex(16)
     file_path(file_id).parent.mkdir(exist_ok=True)
     file_path(file_id).write_bytes(data)
-    db.execute("INSERT INTO files VALUES (?, ?, ?, ?, ?)", (file_id, user["id"], name, mime, month))
+    db.execute("INSERT INTO files (id, user_id, name, mime, month, kind) VALUES (?, ?, ?, ?, ?, ?)",
+               (file_id, user["id"], name, mime, month, kind))
     return {"id": file_id, "name": name, "mime": mime}
 
 
 @router.get("")
-def list_files(month: str, user=Depends(current_user), db=Depends(get_db)):
+def list_files(month: str, kind: Kind = "workout", user=Depends(current_user), db=Depends(get_db)):
     return [dict(r) for r in db.execute(
-        "SELECT id, name, mime FROM files WHERE user_id = ? AND month = ? ORDER BY rowid", (user["id"], month))]
+        "SELECT id, name, mime FROM files WHERE user_id = ? AND month = ? AND kind = ? ORDER BY rowid",
+        (user["id"], month, kind))]
 
 
 def own_file(db, file_id: str, user):

@@ -167,7 +167,7 @@ export const pageField = (tag, period, name, value, props) =>
   autosave(h(tag, { maxlength: 10000, ...props, value: value || "" }), (v) => savePage(period, name, v));
 
 /** Rimpicciolisce le foto prima dell'invio; i PDF partono così come sono. */
-export async function upload(file, month) {
+export async function upload(file, month, kind) {
   let data = file, name = file.name || "immagine.jpg";
   if (file.type.startsWith("image/")) {
     const img = await createImageBitmap(file).catch(() => { throw new Error("Immagine non leggibile"); });
@@ -180,7 +180,7 @@ export async function upload(file, month) {
     data = await new Promise((ok) => canvas.toBlob(ok, "image/jpeg", 0.85));
     name = name.replace(/\.\w+$/, "") + ".jpg";
   }
-  const res = await fetch(`/api/files?${new URLSearchParams({ name: name.slice(0, 200), ...(month && { month }) })}`,
+  const res = await fetch(`/api/files?${new URLSearchParams({ name: name.slice(0, 200), ...(month && { month }), ...(kind && { kind }) })}`,
     { method: "POST", headers: { "X-Agenda": "1" }, body: data }).catch(() => { throw new Error("Connessione assente"); });
   const out = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(typeof out.detail === "string" ? out.detail : "Caricamento non riuscito");

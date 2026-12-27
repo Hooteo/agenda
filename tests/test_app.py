@@ -188,3 +188,27 @@ def test_interfaccia_con_versione(people):
         r = c.get(url)
         assert r.status_code == 200 and "immutable" in r.headers["cache-control"], url
     assert c.get("/static/icon-192.png").headers["cache-control"] == "no-cache"
+
+
+def test_categorie_di_spesa_personali(people):
+    a, b = people(A), people(B)
+    base = a.get("/api/me").json()["categories"]
+    assert "Alimentari" in base
+    i = a.post("/api/categories", json={"name": " Animali "}).json()["id"]
+    assert a.get("/api/me").json()["categories"] == [*base, "Animali"] and b.get("/api/me").json()["categories"] == base
+    for name in ("animali", "CASA"):
+        assert a.post("/api/categories", json={"name": name}).status_code == 409
+    assert a.post("/api/categories", json={"name": " "}).status_code == 422
+    e = {"date": "2027-01-05", "amount_cents": 1250, "category": "Animali"}
+    assert b.post("/api/expenses", json=e).status_code == 422
+    assert b.put(f"/api/categories/{i}", json={"name": "x"}).status_code == b.delete(f"/api/categories/{i}").status_code == 404
+    x = a.post("/api/expenses", json=e).json()["id"]
+    a.put("/api/budgets", json={"category": "Animali", "amount_cents": 5000})
+    a.put(f"/api/categories/{i}", json={"name": "Cane"})
+    data = lambda: a.get("/api/expenses", params={"month": "2027-01"}).json()
+    assert (data()["items"][0]["category"], data()["budgets"]) == ("Cane", {"Cane": 5000})
+    # Eliminata la categoria, la spesa resta e si può ancora correggere; non se ne aggiungono altre.
+    assert a.delete(f"/api/categories/{i}").status_code == 204
+    assert a.put(f"/api/expenses/{x}", json={**e, "category": "Cane", "amount_cents": 900}).status_code == 200
+    assert (data()["items"][0]["amount_cents"], data()["budgets"]) == (900, {})
+    assert a.post("/api/expenses", json={**e, "category": "Cane"}).status_code == 422

@@ -1,9 +1,9 @@
 import { h, api, attempt, toast, today, fmt, money, moneyShort, parseMoney, monthNav, field, select, dialog, daysIn } from "./util.js";
 import { spendChart } from "./charts.js";
+import { categorySelect } from "./categories.js";
 
 export function mount(root, me, param) {
   let month = /^\d{4}-\d\d$/.test(param || "") ? param : today().slice(0, 7), seq = 0;
-  const cats = me.categories.map((c) => [c, c]);
   const load = () => attempt(async () => {
     const id = ++seq, data = await api("GET", `/api/expenses?month=${month}`);
     if (id === seq) draw(data);
@@ -20,7 +20,7 @@ export function mount(root, me, param) {
   function addForm() {
     const day = month === today().slice(0, 7) ? today() : `${month}-01`;
     const amount = moneyInput(), date = h("input", { type: "date", value: day, required: true });
-    const cat = select(cats, localStorage.lastCategory || cats[0][0]), note = h("input", { type: "text", maxlength: 200 });
+    const cat = categorySelect(me), note = h("input", { type: "text", maxlength: 200 });
     const monthly = h("input", { type: "checkbox" });
     return h("form", { class: "card inline-form", onsubmit: (e) => {
       e.preventDefault();
@@ -39,7 +39,7 @@ export function mount(root, me, param) {
 
   function editExpense(x) {
     const amount = moneyInput(x.amount_cents), date = h("input", { type: "date", value: x.date, required: true });
-    const cat = select(cats, x.category), note = h("input", { type: "text", maxlength: 200, value: x.note });
+    const cat = categorySelect(me, x.category), note = h("input", { type: "text", maxlength: 200, value: x.note });
     dialog("Modifica spesa", [field("Importo €", amount), field("Categoria", cat), field("Giorno", date), field("Nota", note)],
       async () => { await api("PUT", `/api/expenses/${x.id}`, { amount_cents: cents(amount), category: cat.value, date: date.value, note: note.value.trim() }); load(); },
       async () => { await api("DELETE", `/api/expenses/${x.id}`); load(); });
@@ -59,7 +59,8 @@ export function mount(root, me, param) {
     }
     const budget = Object.values(budgets).reduce((a, b) => a + b, 0), diff = total - prev_total;
     const days = month === today().slice(0, 7) ? +today().slice(8) : daysIn(month);
-    const rows = me.categories.filter((c) => byCat[c] || budgets[c]).sort((a, b) => (byCat[b] || 0) - (byCat[a] || 0));
+    // Comprende le categorie eliminate che hanno ancora spese nel mese.
+    const rows = [...new Set([...me.categories, ...Object.keys(byCat)])].filter((c) => byCat[c] || budgets[c]).sort((a, b) => (byCat[b] || 0) - (byCat[a] || 0));
     const top = Math.max(...Object.values(byCat), 1);
     const unused = me.categories.filter((c) => !rows.includes(c));
 
@@ -76,9 +77,10 @@ export function mount(root, me, param) {
           const v = byCat[c] || 0, b = budgets[c], over = b && v > b;
           const fill = h("i", { class: over ? "over" : "" });
           fill.style.width = `${Math.min(100, (v / (b || top)) * 100)}%`;
-          return h("button", { class: "cat", onclick: () => editBudget(c, b), "aria-label": `${c}: ${money(v)}${b ? ` su ${money(b)}` : ""}. Modifica budget` },
+          const gone = !me.categories.includes(c);
+          return h("button", { class: "cat", disabled: gone, onclick: () => editBudget(c, b), "aria-label": `${c}: ${money(v)}${b ? ` su ${money(b)}` : ""}. Modifica budget` },
             h("span", {}, c), h("span", { class: `track${b ? " has-budget" : ""}` }, fill), h("b", {}, money(v)),
-            h("span", { class: "muted" }, over ? `⚠ ${money(v - b)} oltre` : b ? `restano ${money(b - v)}` : "imposta budget"));
+            h("span", { class: "muted" }, over ? `⚠ ${money(v - b)} oltre` : b ? `restano ${money(b - v)}` : gone ? "eliminata" : "imposta budget"));
         })),
         unused.length > 0 && select([["", "Imposta un budget per…"], ...unused.map((c) => [c, c])], "", { "aria-label": "Imposta un budget",
           onchange: (e) => { if (e.target.value) editBudget(e.target.value); e.target.value = ""; } })),

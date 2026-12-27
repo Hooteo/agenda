@@ -6,8 +6,8 @@ Agenda e diario personale da usare soprattutto su iPad: si installa sul proprio 
 - **Etichette personali** per impegni e turni: nome, colore e icona a scelta, cercata in italiano.
 - **Calendario condiviso** tra tutte le persone invitate, accanto a quello personale.
 - **Giorno**: colonna degli orari, turni di lavoro, frase del giorno, umore, menù, sport o riposo, acqua, note.
-- **Mese**: spese, obiettivi, cose preferite, grafico dell'umore, scheda di allenamento (PDF o foto), oroscopo da scrivere o incollare.
-- **Spese** con categorie, budget e spese fisse mensili.
+- **Mese**: spese, obiettivi, cose preferite, grafico dell'umore, scheda di allenamento e dieta (PDF o foto), oroscopo da scrivere o incollare.
+- **Spese** con categorie (anche personali), budget e spese fisse mensili.
 - **Film, serie e libri**, **locali e ristoranti**, **feste e viaggi**, **vision board**, **obiettivi dell'anno**.
 - Esportazione in CSV e JSON, backup giornaliero, tema chiaro e scuro.
 

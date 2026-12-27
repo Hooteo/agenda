@@ -61,6 +61,13 @@ CREATE TABLE IF NOT EXISTS expenses (
   note TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS expenses_user_date ON expenses(user_id, date);
+-- Solo quelle aggiunte da ognuno: le categorie comuni stanno in config.py.
+CREATE TABLE IF NOT EXISTS expense_categories (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  UNIQUE (user_id, name)
+);
 CREATE TABLE IF NOT EXISTS budgets (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   category TEXT NOT NULL,
@@ -155,7 +162,8 @@ CREATE TABLE IF NOT EXISTS files (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   mime TEXT NOT NULL,
-  month TEXT
+  month TEXT,
+  kind TEXT NOT NULL DEFAULT 'workout'
 );
 CREATE TABLE IF NOT EXISTS board_items (
   id INTEGER PRIMARY KEY,
@@ -180,12 +188,19 @@ def init() -> None:
     con = connect()
     con.execute("PRAGMA journal_mode = WAL")
     con.executescript(SCHEMA)
-    migrate(con)
+    migrate_labels(con)
+    migrate_files(con)
     con.commit()
     con.close()
 
 
-def migrate(con) -> None:
+def migrate_files(con) -> None:
+    """I file del mese caricati prima della dieta sono tutti schede di allenamento."""
+    if "kind" not in {c["name"] for c in con.execute("PRAGMA table_info(files)")}:
+        con.execute("ALTER TABLE files ADD COLUMN kind TEXT NOT NULL DEFAULT 'workout'")
+
+
+def migrate_labels(con) -> None:
     """Porta alle etichette personali i database creati prima: ognuno ritrova solo quelle che ha usato."""
     if "label_id" in {c["name"] for c in con.execute("PRAGMA table_info(shifts)")}:
         return

@@ -1,6 +1,7 @@
 import { h, api, attempt, toast, toDate, today, addDays, addMonths, monday, daysIn, fmt, monthName, dayName,
   money, moneyShort, parseMoney, MOODS, select, paintShift, iconOf, tagOf, getCalendar } from "./util.js";
 import { getLabels, labelPicker } from "./labels.js";
+import { categorySelect } from "./categories.js";
 
 /** "08:00" diventa "8", "13:30" resta "13:30": nelle caselle lo spazio è poco */
 const shortTime = (t) => t.replace(/^0/, "").replace(":00", "");
@@ -222,7 +223,7 @@ function openPanel(day, entry = null, focus = "text") {
   const tools = h("div", { class: "tools" });
   const amount = h("input", { type: "text", inputmode: "decimal", placeholder: "0,00", "aria-label": "Importo in euro",
     onkeydown: (e) => { if (e.key === "Enter") commitSpend(); } });
-  const category = select(me.categories.map((c) => [c, c]), localStorage.lastCategory || me.categories[0], { "aria-label": "Categoria" });
+  const category = categorySelect(me, null, { "aria-label": "Categoria" });
   const what = h("input", { type: "text", placeholder: "Nota", maxlength: 200, "aria-label": "Nota della spesa",
     onkeydown: (e) => { if (e.key === "Enter") commitSpend(); } });
   const spent = h("span", {});

@@ -10,22 +10,23 @@ export function mount(root, me, param) {
   const head = monthNav(month, (m) => { location.hash = `mese/${m}`; });
   let gone = false;
 
-  function workout() {
+  /** File del mese: scheda di allenamento o dieta */
+  function monthFiles(kind, name) {
     const box = h("div", { class: "fill" });
     const load = async () => {
-      const files = await api("GET", `/api/files?month=${month}`);
+      const files = await api("GET", `/api/files?month=${month}&kind=${kind}`);
       const input = h("input", { type: "file", accept: "application/pdf,image/jpeg,image/png,image/webp", hidden: true, onchange: () => attempt(async () => {
         if (!input.files[0]) return;
         toast("Caricamento in corso…");
-        await upload(input.files[0], month);
-        toast("Scheda caricata");
+        await upload(input.files[0], month, kind);
+        toast(`Caricata: ${name}`);
         load();
       }) });
       box.replaceChildren(...files.map((f) => h("div", { class: "workout" },
         f.mime.startsWith("image/") && h("a", { href: `/api/files/${f.id}`, target: "_blank" }, h("img", { src: `/api/files/${f.id}`, alt: f.name })),
         h("div", { class: "row" }, h("a", { class: "grow", href: `/api/files/${f.id}`, target: "_blank" }, f.name),
-          h("button", { class: "danger", onclick: () => confirm("Eliminare questa scheda?") && attempt(async () => { await api("DELETE", `/api/files/${f.id}`); load(); }) }, "Elimina")))),
-      input, h("button", { onclick: () => input.click() }, files.length ? "Carica un'altra scheda" : "Carica scheda (PDF o foto)"));
+          h("button", { class: "danger", onclick: () => confirm(`Eliminare «${f.name}»?`) && attempt(async () => { await api("DELETE", `/api/files/${f.id}`); load(); }) }, "Elimina")))),
+      input, h("button", { onclick: () => input.click() }, `Carica ${files.length ? "un'altra " : ""}${name} (PDF o foto)`));
     };
     attempt(load);
     return box;
@@ -75,8 +76,9 @@ export function mount(root, me, param) {
           : h("p", { class: "muted" }, "Nessuna spesa in questo mese."),
         h("a", { href: `#spese/${month}` }, "Aggiungi o modifica le spese")),
       h("div", { class: "pair" },
-        h("section", { class: "card" }, h("h2", {}, "Scheda di allenamento"), workout()),
-        h("section", { class: "card" }, h("h2", {}, "Oroscopo del mese"), pageField("textarea", month, "horoscope", page.horoscope, { rows: 8, "aria-label": "Oroscopo del mese", placeholder: "Scrivi o incolla qui l'oroscopo del mese" })))));
+        h("section", { class: "card" }, h("h2", {}, "Scheda di allenamento"), monthFiles("workout", "scheda")),
+        h("section", { class: "card" }, h("h2", {}, "Dieta"), monthFiles("diet", "dieta"))),
+      h("section", { class: "card" }, h("h2", {}, "Oroscopo del mese"), pageField("textarea", month, "horoscope", page.horoscope, { rows: 8, "aria-label": "Oroscopo del mese", placeholder: "Scrivi o incolla qui l'oroscopo del mese" }))));
   });
   root.replaceChildren(head);
   return () => { gone = true; };

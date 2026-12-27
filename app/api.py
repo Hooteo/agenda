@@ -26,7 +26,7 @@ Month = Annotated[str, Query(pattern=r"^[12]\d{3}-(0[1-9]|1[0-2])$")]
 Cents = Annotated[int, Field(gt=0, le=100_000_000)]
 Kind = Literal["event", "todo"]
 Recur = Literal["none", "daily", "weekly", "biweekly", "monthly", "yearly"]
-Category = Literal[tuple(config.EXPENSE_CATEGORIES)]
+Category = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
 
 
 class Body(BaseModel):
@@ -57,8 +57,9 @@ def own_row(db, table: str, row_id: int, user) -> sqlite3.Row:
 
 
 @router.get("/me")
-def me(user=Depends(current_user)):
-    return {**user, "categories": config.EXPENSE_CATEGORIES}
+def me(user=Depends(current_user), db=Depends(get_db)):
+    own = own_categories(db, user)
+    return {**user, "categories": config.EXPENSE_CATEGORIES + [c["name"] for c in own], "own_categories": own}
 
 
 # ---------------------------------------------------------------- calendario
@@ -281,6 +282,59 @@ class BudgetIn(Body):
     amount_cents: Annotated[int, Field(ge=0, le=100_000_000)]
 
 
+class CategoryIn(Body):
+    name: Category
+
+
+MAX_CATEGORIES = 50
+
+
+def own_categories(db, user) -> list[dict]:
+    return [dict(r) for r in db.execute("SELECT id, name FROM expense_categories WHERE user_id = ? ORDER BY id", (user["id"],))]
+
+
+def check_category(db, name: str, user, current: str | None = None) -> None:
+    """current: una spesa può tenere la categoria che ha, anche se nel frattempo è stata eliminata."""
+    if name != current and name not in config.EXPENSE_CATEGORIES and name not in {c["name"] for c in own_categories(db, user)}:
+        raise HTTPException(422, "Categoria sconosciuta")
+
+
+def check_new_name(db, name: str, user, own_id: int | None = None) -> None:
+    taken = config.EXPENSE_CATEGORIES + [c["name"] for c in own_categories(db, user) if c["id"] != own_id]
+    if name.casefold() in {t.casefold() for t in taken}:
+        raise HTTPException(409, f"La categoria «{name}» c'è già")
+
+
+@router.post("/categories", status_code=201)
+def create_category(body: CategoryIn, user=Depends(current_user), db=Depends(get_db)):
+    check_new_name(db, body.name, user)
+    if len(own_categories(db, user)) >= MAX_CATEGORIES:
+        raise HTTPException(409, f"Puoi aggiungere al massimo {MAX_CATEGORIES} categorie")
+    return {"id": db.execute("INSERT INTO expense_categories (user_id, name) VALUES (?, ?)", (user["id"], body.name)).lastrowid}
+
+
+@router.put("/categories/{category_id}")
+def rename_category(category_id: int, body: CategoryIn, user=Depends(current_user), db=Depends(get_db)):
+    """Il nuovo nome vale anche per spese, spese fisse e budget già scritti."""
+    old = own_row(db, "expense_categories", category_id, user)["name"]
+    check_new_name(db, body.name, user, category_id)
+    update(db, "expense_categories", category_id, {"name": body.name})
+    # Un budget rimasto da una categoria eliminata con lo stesso nome bloccherebbe la modifica.
+    if body.name != old:
+        db.execute("DELETE FROM budgets WHERE user_id = ? AND category = ?", (user["id"], body.name))
+    for table in ("expenses", "recurring_expenses", "budgets"):
+        db.execute(f"UPDATE {table} SET category = ? WHERE user_id = ? AND category = ?", (body.name, user["id"], old))
+    return {"ok": True}
+
+
+@router.delete("/categories/{category_id}", status_code=204)
+def delete_category(category_id: int, user=Depends(current_user), db=Depends(get_db)):
+    """Le spese già scritte restano con il loro nome; il budget non serve più."""
+    name = own_row(db, "expense_categories", category_id, user)["name"]
+    db.execute("DELETE FROM expense_categories WHERE id = ?", (category_id,))
+    db.execute("DELETE FROM budgets WHERE user_id = ? AND category = ?", (user["id"], name))
+
+
 def due_date(month: str, day: int) -> date:
     y, m = map(int, month.split("-"))
     return date(y, m, min(day, monthrange(y, m)[1]))
@@ -325,6 +379,7 @@ def expenses(month: Month, user=Depends(current_user), db=Depends(get_db)):
 
 @router.post("/expenses", status_code=201)
 def create_expense(body: ExpenseIn, user=Depends(current_user), db=Depends(get_db)):
+    check_category(db, body.category, user)
     return {"id": db.execute(
         "INSERT INTO expenses (user_id, date, amount_cents, category, note) VALUES (?, ?, ?, ?, ?)",
         (user["id"], body.date.isoformat(), body.amount_cents, body.category, body.note)).lastrowid}
@@ -332,7 +387,8 @@ def create_expense(body: ExpenseIn, user=Depends(current_user), db=Depends(get_d
 
 @router.put("/expenses/{expense_id}")
 def edit_expense(expense_id: int, body: ExpenseIn, user=Depends(current_user), db=Depends(get_db)):
-    own_row(db, "expenses", expense_id, user)
+    row = own_row(db, "expenses", expense_id, user)
+    check_category(db, body.category, user, row["category"])
     update(db, "expenses", expense_id, body.model_dump(mode="json"))
     return {"ok": True}
 
@@ -345,6 +401,7 @@ def delete_expense(expense_id: int, user=Depends(current_user), db=Depends(get_d
 
 @router.post("/recurring", status_code=201)
 def create_recurring(body: RecurringIn, user=Depends(current_user), db=Depends(get_db)):
+    check_category(db, body.category, user)
     rid = db.execute("INSERT INTO recurring_expenses (user_id, day, amount_cents, category, note, next_month) "
                      "VALUES (?, ?, ?, ?, ?, ?)", (user["id"], body.day, body.amount_cents, body.category,
                                                    body.note, today().strftime("%Y-%m"))).lastrowid
@@ -361,6 +418,8 @@ def delete_recurring(recurring_id: int, user=Depends(current_user), db=Depends(g
 @router.put("/budgets")
 def set_budget(body: BudgetIn, user=Depends(current_user), db=Depends(get_db)):
     """Un importo pari a zero toglie il budget."""
+    if body.amount_cents:
+        check_category(db, body.category, user)
     db.execute("DELETE FROM budgets WHERE user_id = ? AND category = ?", (user["id"], body.category))
     if body.amount_cents:
         db.execute("INSERT INTO budgets VALUES (?, ?, ?)", (user["id"], body.category, body.amount_cents))
@@ -419,6 +478,7 @@ EXPORTS = {
     "libreria": "SELECT type, title, creator, status, favorite, rating, season, episode, finished_on, notes "
                 "FROM media WHERE user_id = ? ORDER BY title",
     "spese_fisse": "SELECT day, amount_cents, category, note FROM recurring_expenses WHERE user_id = ?",
+    "categorie_spesa": "SELECT name FROM expense_categories WHERE user_id = ? ORDER BY id",
     "budget": "SELECT category, amount_cents FROM budgets WHERE user_id = ?",
     "pagine": "SELECT period, field, body FROM pages WHERE user_id = ? ORDER BY period, field",
     "turni": 'SELECT date, start, "end", label, icon FROM shifts WHERE user_id = ? ORDER BY date, start',

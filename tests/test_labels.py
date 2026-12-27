@@ -114,6 +114,8 @@ def test_database_di_prima(tmp_path, monkeypatch):
         CREATE TABLE entries (id INTEGER PRIMARY KEY, owner_id INTEGER, shared INTEGER NOT NULL DEFAULT 0, date TEXT NOT NULL,
           time TEXT, title TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'event', done INTEGER NOT NULL DEFAULT 0,
           color TEXT NOT NULL DEFAULT 'none', recur TEXT NOT NULL DEFAULT 'none', recur_until TEXT);
+        CREATE TABLE files (id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, name TEXT NOT NULL, mime TEXT NOT NULL, month TEXT);
+        INSERT INTO files VALUES ('f', 1, 'scheda.pdf', 'application/pdf', '2027-01');
         INSERT INTO entries (id, owner_id, shared, date, title, color) VALUES (1, 1, 0, '2027-01-05', 'dentista', 'orange'),
           (2, 1, 0, '2027-01-05', 'pane', 'none'), (3, 2, 1, '2027-01-05', 'cena', 'pink');
         INSERT INTO users (id, email) VALUES (1, 'a'), (2, 'b');
@@ -128,6 +130,7 @@ def test_database_di_prima(tmp_path, monkeypatch):
     assert [tuple(r) for r in rows] == [("Ambulatorio", "Ambulatorio", "#0f766e"), ("Studio Rossi", "Studio Rossi", "#0f766e")]
     rows = con.execute("SELECT e.title, e.icon, l.name FROM entries e LEFT JOIN labels l ON l.id = e.label_id ORDER BY e.id").fetchall()
     assert [tuple(r) for r in rows] == [("dentista", "❤️", "Salute"), ("pane", "", None), ("cena", "", None)]
+    assert con.execute("SELECT kind FROM files").fetchone()[0] == "workout"
     # Solo le etichette usate: niente elenco pieno di voci inutili.
     assert [tuple(r) for r in con.execute("SELECT user_id, name FROM labels ORDER BY id")] == [
         (1, "Ambulatorio"), (1, "Studio Rossi"), (1, "Salute")]
