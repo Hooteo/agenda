@@ -78,3 +78,9 @@ def test_scheda_e_dieta_separate(people):
     assert c.get(f"/api/files/{diet}").headers["content-type"] == "application/pdf"
     assert people(B).get("/api/files", params={**month, "kind": "diet"}).json() == []
     assert up(kind="altro").status_code == 422
+
+
+def test_termini_senza_accesso(people):
+    r = people().get("/termini")
+    assert r.status_code == 200 and "Termini di servizio" in r.text and 'id="privacy"' in r.text
+    assert "/static/style.css" not in r.text  # indirizzo con la versione

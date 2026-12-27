@@ -31,8 +31,8 @@ export function lookCard() {
     h("input", { type: "checkbox", checked: isOn(key), onchange: (e) => { localStorage[key] = e.target.checked ? "on" : "off"; onchange?.(); } }),
     h("span", {}, h("b", {}, label), h("span", { class: "muted sub" }, note)));
   return h("section", { class: "card" }, h("h2", {}, "Aspetto"),
-    option("cat", "Gattino che dorme", "Resta acciambellato su tutte le pagine.", showPets),
-    option("dog", "Cagnolino che viene a trovarlo", "Ogni tanto arriva di corsa, lo sveglia e si addormenta accanto a lui. Serve il gattino.", showPets),
+    option("cat", "Gattino che dorme", "Resta acciambellato su tutte le pagine. Toccalo per svegliarlo.", showPets),
+    option("dog", "Cagnolino che viene a trovarlo", "Arriva di corsa quando tocchi il gattino, poi si addormenta accanto a lui.", showPets),
     option("pageTurn", "Pagine che si girano", "Cambiando pagina, giorno o mese il foglio si volta come in un diario."),
     h("p", { class: "muted" }, "Queste scelte valgono solo su questo dispositivo."));
 }

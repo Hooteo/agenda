@@ -464,3 +464,13 @@ html.login #rings, html.login #cat, html.login #dog { display: none; }
 @keyframes pat { 0%, 100% { transform: rotate(-20deg); } 50% { transform: rotate(-88deg); } }
 @keyframes bump { 40% { transform: translateX(4px) rotate(1.5deg); } }
 @keyframes stretch { 0% { transform: scaleX(.94); } 45%, 75% { transform: scale(1.05, 1.04); } 100% { transform: none; } }
+
+/* il gattino si può toccare: solo il disegno, non il rettangolo attorno */
+#cat { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+#cat path, #cat ellipse { pointer-events: visiblePainted; }
+
+/* ---------- termini e privacy */
+.terms .page { max-width: 760px; }
+.terms .card { gap: 10px; line-height: 1.6; }
+.terms ul { margin: 0; padding-left: 22px; display: grid; gap: 6px; }
+.terms a { color: var(--accent); }

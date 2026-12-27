@@ -1,6 +1,6 @@
 import { h, isOn } from "./util.js";
 
-// Il gattino dorme sempre. Il cagnolino arriva ogni tanto, lo sveglia con un buffetto e si addormenta lì vicino.
+// Il gattino dorme sempre. Toccandolo arriva il cagnolino, lo sveglia con un buffetto e si addormenta lì vicino.
 const CAT = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 140">
 <g class="zzz"><text x="46" y="58">z</text><text x="58" y="42">z</text><text x="70" y="26">Z</text></g>
 <g class="lie">
@@ -90,12 +90,6 @@ function draw(id, svg, pose) {
   return el;
 }
 
-/** Aspetta un momento buono: pagina in vista, dopo l'accesso, senza finestre aperte. */
-async function goodMoment(alive) {
-  while (alive() && (document.hidden || root.classList.contains("login") || document.querySelector("dialog[open], .panel"))) await wait(2000);
-  return alive();
-}
-
 function glide(dog, from, to, ms, easing) {
   dog.style.transform = `translateX(${to}px)`;
   dog.animate([{ transform: `translateX(${from}px)` }, { transform: `translateX(${to}px)` }], { duration: ms, easing });
@@ -112,9 +106,11 @@ const VISIT = [["stand bark", "sleep", 700, 0], ["stand pat", "sleep", 420, 8], 
   ["stand wag", "stretch", 2600, -14], ["stand wag", "sleep awake", 900, -8], ["stand", "sleep", 900, 0], ["sleep", "sleep", 0, 0]];
 
 async function visit(cat, dog, alive) {
-  const far = dog.getBoundingClientRect().right + 20, ms = Math.max(1300, far * 2.4);
-  dog.className = "run bark";
-  await glide(dog, -far, 0, ms, "cubic-bezier(.3, .3, .5, 1)");
+  if (dog.className === "away") {
+    dog.className = "run bark";
+    const far = dog.getBoundingClientRect().right + 20;
+    await glide(dog, -far, 0, Math.max(1300, far * 2.4), "cubic-bezier(.3, .3, .5, 1)");
+  }
   let at = 0;
   for (const [pose, mate, time, x] of VISIT) {
     if (!alive()) return;
@@ -124,37 +120,37 @@ async function visit(cat, dog, alive) {
     at = x;
     await wait(time);
   }
-  settle(true);
 }
 
-async function leave(dog, alive) {
-  dog.className = "stand";
-  await wait(1200);
-  if (!alive()) return;
-  const far = dog.getBoundingClientRect().right + 20;
-  dog.className = "run back";
-  settle(false);
-  await glide(dog, 0, -far, Math.max(2000, far * 4), "ease-in");
-  if (alive()) dog.className = "away";
+/** Senza cagnolino il gattino si stiracchia e basta. */
+async function alone(cat, alive) {
+  for (const [mate, time] of [["sleep awake", 700], ["stretch", 2600], ["sleep awake", 700], ["sleep", 0]]) {
+    if (!alive()) return;
+    cat.className = mate;
+    await wait(time);
+  }
 }
 
-export async function showPets() {
+export function showPets() {
   const mine = ++run, alive = () => mine === run;
   document.getElementById("cat")?.remove();
   document.getElementById("dog")?.remove();
   root.classList.toggle("has-cat", isOn("cat"));
   root.classList.remove("has-dog");
   if (!isOn("cat")) return;
-  const cat = draw("cat", CAT, "sleep");
-  if (!isOn("dog")) return;
-  const dog = draw("dog", DOG, "away");
-  if (calm.matches) { dog.className = "sleep"; settle(true); return; } // niente corse: dormono già vicini
-  await wait(10_000);
-  while (await goodMoment(alive)) {
-    await visit(cat, dog, alive);
-    await wait(4 * 60_000);
-    if (!(await goodMoment(alive))) return;
-    await leave(dog, alive);
-    await wait((3 + Math.random() * 3) * 60_000);
-  }
+  const cat = draw("cat", CAT, "sleep"), dog = isOn("dog") && draw("dog", DOG, "away");
+  const asleep = () => { dog.className = "sleep"; sessionStorage.dog = "here"; settle(true); };
+  if (dog && sessionStorage.dog) asleep(); // ricaricando la pagina resta dov'era
+  let busy = false;
+  const touch = async () => {
+    if (busy) return;
+    busy = true;
+    if (!calm.matches) await (dog ? visit(cat, dog, alive) : alone(cat, alive));
+    if (dog && alive()) asleep();
+    busy = false;
+  };
+  cat.removeAttribute("aria-hidden");
+  for (const [k, v] of [["role", "button"], ["tabindex", "0"], ["aria-label", dog ? "Gattino che dorme: chiama il cagnolino" : "Gattino che dorme: sveglialo"]]) cat.setAttribute(k, v);
+  cat.onclick = touch;
+  cat.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); touch(); } };
 }

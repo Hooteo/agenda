@@ -10,7 +10,9 @@ Agenda e diario personale da usare soprattutto su iPad: si installa sul proprio 
 - **Spese** con categorie (anche personali), budget e spese fisse mensili.
 - **Film, serie e libri** con ricerca del titolo (Wikidata e Open Library, senza chiavi) e voto fino a 5 stelle, anche mezze.
 - **Locali e ristoranti**, **feste e viaggi**, **vision board**, **obiettivi dell'anno**.
-- **Aspetto da diario**: pagine che si girano, un gattino che dorme e un cagnolino che ogni tanto viene a svegliarlo; si spengono dalle impostazioni.
+- **Aspetto da diario**: pagine che si girano, un gattino che dorme e un cagnolino che, toccando il gattino, viene a svegliarlo; si spengono dalle impostazioni.
+- 366 frasi motivazionali, una al giorno: classici di pubblico dominio, proverbi e frasi originali.
+- Pagina pubblica con termini e privacy su `/termini` (`app/static/terms.html`): leggila e adattala prima di aprire l'app ad altre persone.
 - Esportazione in CSV e JSON, backup giornaliero, tema chiaro e scuro.
 
 ## Provarla sul proprio PC

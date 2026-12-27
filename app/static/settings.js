@@ -43,5 +43,6 @@ export function mount(root, me) {
       h("p", {}, "Apri questa pagina in Safari, tocca Condividi e poi «Aggiungi alla schermata Home»."),
       h("p", {}, "Con Apple Pencil tocca una casella e scrivi a mano nel campo di testo: l'iPad converte la scrittura. Si attiva in Impostazioni › Apple Pencil."),
       h("p", {}, "Per spostare una voce tienila premuta e trascinala su un altro giorno."))));
+  root.querySelector(".page").append(h("p", { class: "muted center" }, h("a", { href: "/termini" }, "Termini di servizio e privacy")));
   if (me.is_admin) load();
 }

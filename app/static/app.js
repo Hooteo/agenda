@@ -63,7 +63,8 @@ async function login() {
     error && h("p", { class: "error", role: "alert" }, error),
     h("a", { class: "button primary", href: "/auth/login" }, "Accedi con Google"),
     dev_login && h("form", { action: "/auth/dev", class: "inline-form" },
-      h("input", { name: "email", type: "email", required: true, placeholder: "Accesso di prova: email", "aria-label": "Email di prova" }), h("button", {}, "Entra"))));
+      h("input", { name: "email", type: "email", required: true, placeholder: "Accesso di prova: email", "aria-label": "Email di prova" }), h("button", {}, "Entra")),
+    h("p", { class: "muted" }, "Entrando accetti i ", h("a", { href: "/termini" }, "termini di servizio e la privacy"), ".")));
 }
 
 addEventListener("hashchange", navigate);

@@ -17,7 +17,7 @@ STATIC = Path(__file__).parent / "static"
 # (Cloudflare compreso) non possono mostrare file vecchi dopo un aggiornamento.
 VERSION = hashlib.sha256(b"".join(f.read_bytes() for f in sorted(STATIC.iterdir()))).hexdigest()[:12]
 ASSETS = f"/static/{VERSION}"
-INDEX = (STATIC / "index.html").read_text(encoding="utf-8").replace("/static/", f"{ASSETS}/")
+INDEX, TERMS = ((STATIC / f).read_text(encoding="utf-8").replace("/static/", f"{ASSETS}/") for f in ("index.html", "terms.html"))
 
 
 async def daily_backup():
@@ -86,6 +86,11 @@ def public_config():
 @app.get("/sw.js")
 def service_worker():
     return FileResponse(STATIC / "sw.js", media_type="text/javascript")
+
+
+@app.get("/termini")
+def terms():
+    return HTMLResponse(TERMS)
 
 
 @app.get("/")
