@@ -96,6 +96,9 @@ def test_date_ricorrenti():
     assert occurrences(d(2027, 1, 31), "monthly", None, d(2027, 2, 1), d(2027, 3, 31)) == [d(2027, 2, 28), d(2027, 3, 31)]
     assert occurrences(d(2024, 2, 29), "yearly", None, d(2027, 1, 1), d(2028, 12, 31)) == [d(2027, 2, 28), d(2028, 2, 29)]
     assert occurrences(d(2027, 1, 1), "biweekly", d(2027, 1, 20), d(2027, 1, 2), d(2027, 2, 28)) == [d(2027, 1, 15)]
+    assert occurrences(d(2026, 12, 31), "bimonthly", None, d(2027, 1, 1), d(2027, 6, 30)) == [d(2027, 2, 28), d(2027, 4, 30), d(2027, 6, 30)]
+    assert occurrences(d(2026, 10, 5), "quarterly", None, d(2027, 1, 1), d(2027, 4, 30)) == [d(2027, 1, 5), d(2027, 4, 5)]
+    assert occurrences(d(2026, 10, 5), "halfyearly", None, d(2027, 1, 1), d(2027, 12, 31)) == [d(2027, 4, 5), d(2027, 10, 5)]
     assert occurrences(d(2027, 5, 1), "daily", None, d(2027, 1, 1), d(2027, 1, 31)) == []
 
 
@@ -147,6 +150,10 @@ def test_libreria(people):
     c.put(f"/api/media/{i}", json={**m, "status": "done", "rating": 5, "finished_on": "2027-01-02"})
     assert c.get("/api/media").json()[0]["rating"] == 5
     assert people(B).delete(f"/api/media/{i}").status_code == 404
+    c.put(f"/api/media/{i}", json={**m, "rating": 3.5})
+    assert c.get("/api/media").json()[0]["rating"] == 3.5
+    for wrong in (0, 3.3, 5.5):
+        assert c.put(f"/api/media/{i}", json={**m, "rating": wrong}).status_code == 422
 
 
 def test_esportazione(people):

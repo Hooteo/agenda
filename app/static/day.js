@@ -1,5 +1,6 @@
-import { h, api, attempt, toast, today, addDays, dayName, money, autosave, pageField, savePage, dialog, field, select, tick, paintShift, iconOf, tagOf, getCalendar, MOODS } from "./util.js";
+import { h, api, attempt, toast, today, addDays, dayName, money, autosave, pageField, savePage, dialog, field, select, tick, paintShift, iconOf, tagOf, noteOf, getCalendar, MOODS } from "./util.js";
 import { getLabels, labelPicker } from "./labels.js";
+import { noteField, recurSelect } from "./notes.js";
 import { phraseFor } from "./phrases.js";
 
 const GLASS = 250, GLASSES = 10;
@@ -27,7 +28,7 @@ export function mount(root, me, param) {
     slots.set(h24, { row, items });
     return row;
   }
-  function addWriter(input, toText, extra) {
+  function addWriter(input, toText, extra, onsaved) {
     const send = async () => {
       const text = input.value.trim();
       if (!text) return;
@@ -35,6 +36,7 @@ export function mount(root, me, param) {
       try {
         await api("POST", "/api/entries", { text: toText(text), date: day, kind: "event", ...extra?.() }, { keepalive: true });
       } catch (e) { input.value = text; toast(`Non salvato: ${e.message}`); return; }
+      onsaved?.();
       load();
     };
     // Negli orari salva anche passando a un altro campo. Dove si sceglie il tipo no: prima va potuto scegliere.
@@ -57,12 +59,12 @@ export function mount(root, me, param) {
       row.classList.toggle("on-shift", !!shift);
       if (shift) paintShift(row, shift);
       items.replaceChildren(...data.shifts.filter((s) => hour(s.start) === i).map((s) => paintShift(h("button", { class: "shift-line", onclick: () => editShift(s) },
-        h("b", {}, iconOf(s.icon), ` ${s.label}`), h("span", {}, `${s.start}–${s.end}`)), s)),
+        h("b", {}, iconOf(s.icon), ` ${s.label}`, s.note && h("small", { class: "note-line" }, s.note)), h("span", {}, `${s.start}–${s.end}`)), s)),
       ...data.entries.filter((e) => e.time && hour(e.time) === i).map(entry));
     }
     untimed.replaceChildren(...data.entries.filter((e) => !e.time).map(entry));
     shiftBox.replaceChildren(...data.shifts.map((s) => paintShift(h("button", { class: "shift", onclick: () => editShift(s) },
-      iconOf(s.icon), h("span", {}, h("b", {}, s.label), ` ${s.start}–${s.end}`)), s)),
+      iconOf(s.icon), h("span", {}, h("b", {}, s.label), ` ${s.start}–${s.end}`, s.note && ` · ${s.note}`)), s)),
       h("button", { onclick: () => editShift() }, data.shifts.length ? "+ Altro turno" : "+ Aggiungi turno"));
   }
   function entry(e) {
@@ -72,18 +74,27 @@ export function mount(root, me, param) {
       h("button", { class: "text", onclick: () => editEntry(e) }, e.time && h("time", {}, e.time), e.title, e.recur !== "none" && " ↻"));
     const tag = tagOf(row, e);
     if (tag) row.querySelector(".text").prepend(tag);
+    noteOf(row, e);
     return row;
   }
   const editEntry = (e) => attempt(async () => {
-    const label = labelPicker(await getLabels(), e.label_id, { optional: true, onlabels: load });
-    const text = h("input", { type: "text", required: true, maxlength: 300, value: (e.time ? `${e.time} ` : "") + e.title });
+    const label = labelPicker(await getLabels(), e.label_id, { optional: true, onlabels: load, onchange: () => note.refresh() });
+    const text = h("input", { type: "text", required: true, maxlength: 300, value: (e.time ? `${e.time} ` : "") + e.title, oninput: () => note.refresh() });
+    const note = noteField(e.note, { about: () => ({ title: text.value, label_id: label.value() }) });
+    const until = h("input", { type: "date", min: day, value: e.recur_until || "" }), noteAll = h("input", { type: "checkbox" });
+    const recur = recurSelect(e.recur, { onchange: () => sync() }), untilField = field("Fino al (facoltativo)", until), all = tick("Stessa nota in tutte le ripetizioni", noteAll);
+    const sync = () => { untilField.hidden = all.hidden = recur.value === "none"; };
+    sync();
+    note.refresh();
     const kind = select([["event", "Impegno"], ["todo", "Cosa da fare"]], e.kind), date = h("input", { type: "date", required: true, value: day });
     const shared = h("input", { type: "checkbox", checked: e.shared, disabled: !e.mine });
     const repeats = e.recur !== "none";
-    dialog("Modifica voce", [field("Testo", text), h("div", { class: "two" }, field("Tipo", kind), field("Giorno", date)), tick("Condiviso con tutti", shared), label.box,
-      repeats && h("p", { class: "muted" }, "Si ripete: il testo cambia in tutte le ripetizioni; giorno ed eliminazione valgono solo per questa.")],
+    dialog("Modifica voce", [field("Testo", text), note.el, h("div", { class: "two" }, field("Tipo", kind), field("Giorno", date)), h("div", { class: "two" }, field("Si ripete", recur), untilField), all, tick("Condiviso con tutti", shared), label.box,
+      repeats && h("p", { class: "muted" }, "Il testo cambia in tutte le ripetizioni; nota, giorno ed eliminazione valgono solo per questa.")],
     async () => {
-      await api("PATCH", `/api/entries/${e.id}`, { text: text.value, kind: kind.value, date: date.value, ...(e.mine && { shared: shared.checked }), ...(label.value() !== e.label_id && { label_id: label.value() }), occurrence: day });
+      const repeat = recur.value !== "none", extra = note.input.value.trim(), end = repeat ? until.value || null : null;
+      await api("PATCH", `/api/entries/${e.id}`, { ...(recur.value !== e.recur && { recur: recur.value }), ...(repeat && end !== e.recur_until && { recur_until: end }),
+        ...(extra !== e.note && { note: extra }), ...(repeat && noteAll.checked && { note: extra, note_all: true }), text: text.value, kind: kind.value, date: date.value, ...(e.mine && { shared: shared.checked }), ...(label.value() !== e.label_id && { label_id: label.value() }), occurrence: day });
       load();
     }, async () => { await api("DELETE", `/api/entries/${e.id}${repeats ? `?occurrence=${day}` : ""}`); load(); });
   });
@@ -93,12 +104,14 @@ export function mount(root, me, param) {
     const v = s || { start: "08:00", end: "13:00", ...last };
     const start = h("input", { type: "time", required: true, value: v.start }), end = h("input", { type: "time", required: true, value: v.end });
     const known = labels.some((l) => l.id === v.label_id);
-    const label = labelPicker(labels, known ? v.label_id : s ? null : labels[0]?.id ?? null, { onlabels: load });
+    const label = labelPicker(labels, known ? v.label_id : s ? null : labels[0]?.id ?? null, { onlabels: load, onchange: () => note.refresh() });
+    const note = noteField(s?.note, { about: () => ({ title: "", label_id: label.value() }) });
+    note.refresh();
     dialog(s ? "Modifica turno" : "Nuovo turno", [h("div", { class: "two" }, field("Dalle", start), field("Alle", end)),
-      s && !known && h("p", { class: "muted" }, `L'etichetta «${s.label}» non c'è più: il turno la tiene finché non ne scegli un'altra.`), label.box], async () => {
+      s && !known && h("p", { class: "muted" }, `L'etichetta «${s.label}» non c'è più: il turno la tiene finché non ne scegli un'altra.`), label.box, field("Nota", note.el)], async () => {
       const body = { start: start.value.slice(0, 5), end: end.value.slice(0, 5), label_id: label.value() };
       if (!s && !body.label_id) throw new Error("Scegli o crea un'etichetta");
-      await api(s ? "PUT" : "POST", `/api/shifts${s ? `/${s.id}` : ""}`, { ...body, date: day });
+      await api(s ? "PUT" : "POST", `/api/shifts${s ? `/${s.id}` : ""}`, { ...body, note: note.input.value.trim(), date: day });
       localStorage.lastShift = JSON.stringify(body);
       load();
     }, s && (async () => { await api("DELETE", `/api/shifts/${s.id}`); load(); }));
@@ -149,8 +162,12 @@ export function mount(root, me, param) {
     data = cal;
     const kind = select([["todo", "Da fare"], ["event", "Impegno"]], "todo", { "aria-label": "Tipo" });
     const tag = select([["", "Senza etichetta"], ...labels.map((l) => [l.id, l.name])], "", { "aria-label": "Etichetta", hidden: !labels.length });
-    const free = h("input", { type: "text", maxlength: 300, placeholder: "Cose da fare o impegni senza orario", "aria-label": "Aggiungi senza orario", enterkeyhint: "done" });
-    const addFree = addWriter(free, (t) => t, () => ({ kind: kind.value, label_id: +tag.value || null }));
+    const again = recurSelect("none"), extra = noteField("", { about: () => ({ title: free.value, label_id: +tag.value || null }), onenter: () => addFree() });
+    again.options[0].textContent = "Non si ripete";
+    tag.onchange = () => extra.refresh();
+    const free = h("input", { type: "text", maxlength: 300, placeholder: "Cose da fare o impegni senza orario", "aria-label": "Aggiungi senza orario", oninput: () => extra.refresh(), enterkeyhint: "done" });
+    const addFree = addWriter(free, (t) => t, () => ({ kind: kind.value, label_id: +tag.value || null, recur: again.value, note: extra.input.value.trim() }),
+      () => { extra.input.value = ""; again.value = "none"; extra.refresh(); });
     drawHours();
     const area = (name, label, rows, placeholder) => field(label, pageField("textarea", day, name, page[name], { rows, placeholder }));
     root.replaceChildren(
@@ -161,7 +178,7 @@ export function mount(root, me, param) {
       h("input", { type: "date", value: day, "aria-label": "Vai al giorno", onchange: (e) => e.target.value && go(e.target.value) })),
       h("div", { class: "page wide day-page" },
         h("section", { class: "card schedule" }, shiftBox,
-          h("div", { class: "free" }, untimed, h("div", { class: "free-add" }, free, kind, tag, h("button", { class: "primary", onclick: addFree }, "Aggiungi"))), hours),
+          h("div", { class: "free" }, untimed, h("div", { class: "free-add" }, free, extra.el, kind, tag, again, h("button", { class: "primary", onclick: addFree }, "Aggiungi"))), hours),
         h("div", { class: "day-side" },
           h("section", { class: "card phrase" }, pageField("textarea", day, "phrase", page.phrase || phraseFor(day), { rows: 2, "aria-label": "Frase del giorno" })),
           mood(),

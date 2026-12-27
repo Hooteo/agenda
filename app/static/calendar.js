@@ -1,13 +1,13 @@
 import { h, api, attempt, toast, toDate, today, addDays, addMonths, monday, daysIn, fmt, monthName, dayName,
-  money, moneyShort, parseMoney, MOODS, select, paintShift, iconOf, tagOf, getCalendar } from "./util.js";
+  money, moneyShort, parseMoney, MOODS, paintShift, iconOf, tagOf, noteOf, getCalendar } from "./util.js";
 import { getLabels, labelPicker } from "./labels.js";
 import { categorySelect } from "./categories.js";
+import { turn } from "./diary.js";
+import { noteField, recurSelect } from "./notes.js";
 
 /** "08:00" diventa "8", "13:30" resta "13:30": nelle caselle lo spazio è poco */
 const shortTime = (t) => t.replace(/^0/, "").replace(":00", "");
 
-const RECUR = [["none", "Non si ripete"], ["daily", "Ogni giorno"], ["weekly", "Ogni settimana"],
-  ["biweekly", "Ogni 2 settimane"], ["monthly", "Ogni mese"], ["yearly", "Ogni anno"]];
 const ROW = 24; // altezza di una riga nella casella, uguale a --row in style.css
 
 let root, grid, me, data, anchor = today(), view = "month", panel = null, loadId = 0;
@@ -53,9 +53,10 @@ async function load(quiet) {
 function go(day) { anchor = day; data = { entries: [], shifts: [], moods: {}, spend: {} }; draw(); load(); }
 
 function shift(n) {
-  if (view === "week") return go(addDays(anchor, 7 * n));
+  panel?.finish();
+  if (view === "week") return turn(n, () => go(addDays(anchor, 7 * n)));
   const m = addMonths(anchor.slice(0, 7), n);
-  go(m === today().slice(0, 7) ? today() : `${m}-01`);
+  turn(n, () => go(m === today().slice(0, 7) ? today() : `${m}-01`));
 }
 
 function draw() {
@@ -101,8 +102,12 @@ function cell(day) {
         onclick: () => openPanel(day, null, "spend") }, cents ? moneyShort(cents) : "€"),
       (mood || past) && h("button", { class: `mood${mood ? "" : " empty"}`, "aria-label": mood ? `Umore: ${MOODS[mood.score][1]}` : "Segna l'umore",
         onclick: () => openPanel(day, null, "mood") }, mood ? MOODS[mood.score][0] : "☺")),
-    data.shifts.filter((s) => s.date === day).map((s) => paintShift(h("button", { class: "shift-tag", "aria-label": `${s.label} ${s.start}–${s.end}`,
-      onclick: () => { location.hash = `giorno/${day}`; } }, iconOf(s.icon), ` ${s.label} ${shortTime(s.start)}–${shortTime(s.end)}`), s)),
+    data.shifts.filter((s) => s.date === day).map((s) => {
+      const tag = h("button", { class: "shift-tag", "aria-label": [`${s.label} ${s.start}–${s.end}`, s.note].filter(Boolean).join(", "),
+        onclick: () => { location.hash = `giorno/${day}`; } }, iconOf(s.icon), ` ${s.label} ${shortTime(s.start)}–${shortTime(s.end)}`);
+      noteOf(tag, s);
+      return paintShift(tag, s);
+    }),
     h("div", { class: "list" }, entriesOf(day).map((e) => entryRow(e, () => openPanel(day, e)))),
     h("button", { class: "more", hidden: true, onclick: () => openPanel(day, null, "none") }));
 }
@@ -116,6 +121,7 @@ function entryRow(e, onopen) {
       e.recur !== "none" && h("span", { class: "rep", "aria-label": "si ripete" }, " ↻")));
   const tag = tagOf(row, e);
   if (tag) row.querySelector(".text").prepend(tag);
+  noteOf(row, e);
   row.addEventListener("pointerdown", (ev) => startDrag(ev, e, row));
   return row;
 }
@@ -126,12 +132,13 @@ function fit() {
   const sizes = [...grid.children].map((c) => c.querySelector(".list").clientHeight + (c.querySelector(".more").hidden ? 0 : ROW));
   [...grid.children].forEach((c, i) => {
     const rows = [...c.querySelectorAll(".entry")], more = c.querySelector(".more");
-    let room = phone ? Infinity : Math.floor(sizes[i] / ROW);
-    if (rows.length > room) room = Math.max(0, room - 1);
-    rows.forEach((r, n) => { r.hidden = n >= room; });
-    more.hidden = rows.length <= room;
-    more.textContent = `+${rows.length - room}`;
-    more.setAttribute("aria-label", `Mostra altre ${rows.length - room} voci`);
+    const lines = rows.map((r) => (r.classList.contains("noted") ? 2 : 1)); // con la nota occupa due righe
+    let room = phone ? Infinity : Math.floor(sizes[i] / ROW), left = 0;
+    if (lines.reduce((a, b) => a + b, 0) > room) room = Math.max(0, room - 1);
+    rows.forEach((r, n) => { room -= lines[n]; r.hidden = room < 0; left += r.hidden; });
+    more.hidden = !left;
+    more.textContent = `+${left}`;
+    more.setAttribute("aria-label", `Mostra altre ${left} voci`);
   });
 }
 
@@ -218,9 +225,10 @@ function openPanel(day, entry = null, focus = "text") {
 
   const list = h("div", { class: "panel-list" });
   const input = h("input", { class: "write", type: "text", maxlength: 300, enterkeyhint: "done", autocomplete: "off",
-    "aria-label": "Scrivi impegno o cosa da fare",
+    "aria-label": "Scrivi impegno o cosa da fare", oninput: () => note.refresh(),
     onkeydown: (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); commit(); } } });
   const tools = h("div", { class: "tools" });
+  const note = noteField("", { about: () => ({ title: input.value, label_id: draft.label_id }), onenter: () => commit(), onresize: () => place() });
   const amount = h("input", { type: "text", inputmode: "decimal", placeholder: "0,00", "aria-label": "Importo in euro",
     onkeydown: (e) => { if (e.key === "Enter") commitSpend(); } });
   const category = categorySelect(me, null, { "aria-label": "Categoria" });
@@ -233,7 +241,7 @@ function openPanel(day, entry = null, focus = "text") {
 
   const el = h("div", { class: "panel", role: "dialog", "aria-label": dayName(day) },
     h("header", {}, h("h2", {}, dayName(day)), h("a", { href: `#giorno/${day}` }, "Apri giornata"), h("button", { class: "close", "aria-label": "Chiudi", onclick: () => finish() }, "×")),
-    list, input, tools,
+    list, input, note.el, tools,
     h("div", { class: "panel-row" }, h("h3", {}, "Umore"), faces, moodNote),
     h("div", { class: "panel-row" }, h("h3", {}, "Spese ", spent),
       h("div", { class: "spend-form" }, amount, category, what, h("button", { "aria-label": "Aggiungi spesa", onclick: () => commitSpend() }, "+"))));
@@ -242,6 +250,8 @@ function openPanel(day, entry = null, focus = "text") {
     edit = e;
     draft = e ? { kind: e.kind, shared: e.shared, label_id: e.label_id, recur: e.recur, recur_until: e.recur_until, date: e.date } : fresh();
     input.value = e ? textOf(e) : "";
+    note.input.value = e?.note || "";
+    note.refresh();
     drawList(); drawTools(); place();
   }
   function drawList() {
@@ -261,13 +271,15 @@ function openPanel(day, entry = null, focus = "text") {
       h("div", { class: "group" },
         toggleBtn("Impegno", draft.kind === "event", { kind: "event" }), toggleBtn("Da fare", draft.kind === "todo", { kind: "todo" })),
       toggleBtn("Condiviso", draft.shared, { shared: !draft.shared }, { disabled: !!edit && !edit.mine, class: "share" }),
-      labelPicker(labels, draft.label_id, { optional: true, onlabels: (l) => { labels = l; load(true); }, onchange: (id) => set({ label_id: id }) }).box,
-      select(RECUR, draft.recur, { "aria-label": "Ripetizione", onchange: (e) => set({ recur: e.target.value }) }),
+      labelPicker(labels, draft.label_id, { optional: true, onlabels: (l) => { labels = l; load(true); }, onchange: (id) => { set({ label_id: id }); note.refresh(); } }).box,
+      h("label", { class: "repeat" }, "Si ripete", recurSelect(draft.recur, { onchange: (e) => set({ recur: e.target.value }) })),
       draft.recur !== "none" && h("label", {}, "fino al ", h("input", { type: "date", min: day, value: draft.recur_until || "",
         onchange: (e) => { draft.recur_until = e.target.value || null; } })),
+      draft.recur !== "none" && h("label", { class: "check-label" }, h("input", { type: "checkbox", checked: !!draft.note_all,
+        onchange: (e) => { draft.note_all = e.target.checked; } }), "Stessa nota in tutte le ripetizioni"),
       edit && h("label", {}, "Sposta al ", h("input", { type: "date", value: draft.date,
         onchange: (e) => { if (e.target.value) draft.date = e.target.value; } })),
-      edit && edit.recur !== "none" && h("p", { class: "muted" }, "Testo ed etichetta cambiano in tutte le ripetizioni. Spunta e spostamento solo in questa."),
+      edit && edit.recur !== "none" && h("p", { class: "muted" }, "Testo ed etichetta cambiano in tutte le ripetizioni. Nota, spunta e spostamento solo in questa."),
       h("div", { class: "actions" },
         edit && h("button", { class: "danger", onclick: () => remove(edit, edit.recur !== "none") }, edit.recur !== "none" ? "Elimina questa" : "Elimina"),
         edit && edit.recur !== "none" && h("button", { class: "danger", onclick: () => confirm("Eliminare tutte le ripetizioni, anche quelle passate?") && remove(edit, false) }, "Elimina tutte"),
@@ -284,7 +296,12 @@ function openPanel(day, entry = null, focus = "text") {
 
   /** Salva quanto scritto. Se la rete non risponde il testo non va perso: si può riprovare. */
   function commit(leaving) {
-    const text = input.value.trim(), e = edit, d = { ...draft };
+    const e = edit, d = { ...draft };
+    let text = input.value.trim(), extra = note.input.value.trim();
+    if (!text && !e && extra) { // solo la nota: il titolo è l'etichetta, se c'è
+      text = labels.find((l) => l.id === d.label_id)?.name || extra;
+      if (text === extra) extra = "";
+    }
     if (!text) { if (e) load_(null); return; }
     let send;
     if (e) {
@@ -292,11 +309,13 @@ function openPanel(day, entry = null, focus = "text") {
       if (text !== textOf(e)) body.text = text;
       for (const k of ["kind", "shared", "label_id", "recur", "recur_until", "date"]) if (d[k] !== e[k]) body[k] = d[k];
       if (body.recur === "none") delete body.recur_until;
+      if (extra !== e.note) body.note = extra;
+      if (d.note_all && d.recur !== "none") Object.assign(body, { note: extra, note_all: true });
       if (Object.keys(body).length) send = () => api("PATCH", `/api/entries/${e.id}`, { ...body, occurrence: e.date }, { keepalive: true });
     } else {
       lastKind = d.kind;
       if (d.recur === "none") d.recur_until = null;
-      send = () => api("POST", "/api/entries", { ...d, text }, { keepalive: true });
+      send = () => api("POST", "/api/entries", { ...d, text, note: extra }, { keepalive: true });
     }
     load_(null);
     if (send) save(send, text, leaving);
@@ -366,7 +385,7 @@ function openPanel(day, entry = null, focus = "text") {
     load_(null);
     const ok = await attempt(async () => { await api("DELETE", `/api/entries/${e.id}${onlyThis ? `?occurrence=${e.date}` : ""}`); return true; });
     if (ok && e.recur === "none") toast("Voce eliminata", () => save(async () => {
-      const { id } = await api("POST", "/api/entries", { text: textOf(e), date: e.date, kind: e.kind, shared: e.shared, label_id: e.label_id });
+      const { id } = await api("POST", "/api/entries", { text: textOf(e), date: e.date, kind: e.kind, shared: e.shared, label_id: e.label_id, note: e.note });
       if (e.done) await api("PATCH", `/api/entries/${id}`, { done: true });
     }, e.title), "Annulla");
     load(true);
@@ -395,7 +414,7 @@ function openSearch() {
         timer = setTimeout(() => attempt(async () => {
           const found = q.length < 2 ? [] : await api("GET", `/api/search?q=${encodeURIComponent(q)}`);
           results.replaceChildren(...found.map((r) => h("button", { onclick: () => { el.close(); view = "month"; go(r.date); } },
-            h("span", {}, r.title), h("span", { class: "muted" }, fmt(r.date, { day: "numeric", month: "short", year: "numeric" }), r.time && ` ${r.time}`))));
+            h("span", {}, r.title, r.note && h("span", { class: "note-line" }, r.note)), h("span", { class: "muted" }, fmt(r.date, { day: "numeric", month: "short", year: "numeric" }), r.time && ` ${r.time}`))));
           if (q.length >= 2 && !found.length) results.replaceChildren(h("p", { class: "muted" }, "Nessun risultato"));
         }), 250);
       } }),

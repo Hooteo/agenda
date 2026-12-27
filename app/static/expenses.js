@@ -1,6 +1,7 @@
 import { h, api, attempt, toast, today, fmt, money, moneyShort, parseMoney, monthNav, field, select, dialog, daysIn } from "./util.js";
 import { spendChart } from "./charts.js";
 import { categorySelect } from "./categories.js";
+import { turn } from "./diary.js";
 
 export function mount(root, me, param) {
   let month = /^\d{4}-\d\d$/.test(param || "") ? param : today().slice(0, 7), seq = 0;
@@ -8,7 +9,7 @@ export function mount(root, me, param) {
     const id = ++seq, data = await api("GET", `/api/expenses?month=${month}`);
     if (id === seq) draw(data);
   });
-  const go = (m) => { month = m; load(); };
+  const go = (m) => turn((m > month) - (m < month), () => { month = m; load(); });
 
   const cents = (input) => {
     const v = parseMoney(input.value);

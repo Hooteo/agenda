@@ -3,6 +3,7 @@ from calendar import monthrange
 from datetime import date, timedelta
 
 STEP_DAYS = {"daily": 1, "weekly": 7, "biweekly": 14}
+STEP_MONTHS = {"monthly": 1, "bimonthly": 2, "quarterly": 3, "halfyearly": 6, "yearly": 12}
 
 
 def add_months(start: date, months: int) -> date:
@@ -26,7 +27,7 @@ def occurrences(start: date, recur: str, until: date | None, a: date, b: date) -
             out.append(d)
             d += timedelta(days=step)
         return out
-    step = 12 if recur == "yearly" else 1
+    step = STEP_MONTHS[recur]
     gap = (a.year - start.year) * 12 + a.month - start.month
     n = max(0, gap // step)
     while (d := add_months(start, n * step)) <= b:

@@ -39,9 +39,9 @@ export function mount(root, me, param) {
     return h("div", { class: "rows month-list" }, days.map((d) => h("a", { class: `row${d === today() ? " now" : ""}`, href: `#giorno/${d}` },
       h("span", { class: "when" }, fmt(d, { weekday: "short", day: "numeric" })),
       h("span", { class: "chips" },
-        shifts.filter((s) => s.date === d).map((s) => paintShift(h("span", { class: "chip on" }, iconOf(s.icon), ` ${s.label} ${s.start}–${s.end}`), s)),
+        shifts.filter((s) => s.date === d).map((s) => paintShift(h("span", { class: "chip on" }, iconOf(s.icon), ` ${s.label} ${s.start}–${s.end}${s.note ? ` · ${s.note}` : ""}`), s)),
         entries.filter((e) => e.date === d).map((e) => tagged(e, h("span", { class: `chip c-none${e.shared ? " shared" : ""}${e.done ? " done" : ""}` },
-          e.kind === "todo" && (e.done ? "✓ " : "○ "), e.time && h("b", {}, `${e.time} `), e.title)))))));
+          e.kind === "todo" && (e.done ? "✓ " : "○ "), e.time && h("b", {}, `${e.time} `), e.title, e.note && ` · ${e.note}`)))))));
   }
   const tagged = (e, el) => { const tag = tagOf(el, e); if (tag) el.prepend(tag); return el; };
 

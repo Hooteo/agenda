@@ -92,6 +92,12 @@ export function tagOf(el, e) {
   paintShift(el, e);
   return h("span", { class: "tag-icon", title: e.label || null }, iconOf(e.icon));
 }
+/** Seconda riga di un impegno o di un turno: che lezione è, in quale sala… */
+export function noteOf(el, x) {
+  if (!x.note) return;
+  el.classList.add("noted");
+  (el.querySelector(".text") || el).append(h("span", { class: "note-line" }, x.note));
+}
 /** Impegni, turni, umore e spese di un periodo */
 export async function getCalendar(start, end) {
   const out = await api("GET", `/api/calendar?start=${start}&end=${end}`);

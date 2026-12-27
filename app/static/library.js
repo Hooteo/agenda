@@ -1,4 +1,5 @@
 import { h, api, attempt, today, fmt, field, select, dialog, tick } from "./util.js";
+import { stars, starInput } from "./stars.js";
 
 const TYPES = [["film", "Film"], ["serie", "Serie TV"], ["libro", "Libri"]];
 const ONE = { film: "Film", serie: "Serie TV", libro: "Libro" };
@@ -11,10 +12,10 @@ export function mount(root) {
   const load = () => attempt(async () => { items = await api("GET", "/api/media"); draw(); });
 
   function edit(x) {
-    const el = { title: h("input", { type: "text", required: true, maxlength: 300, value: x?.title || "" }),
+    const el = { title: h("input", { type: "text", required: true, maxlength: 300, autocomplete: "off", value: x?.title || "" }),
       type: select(Object.entries(ONE), x?.type || (type !== "fav" && type) || "film"),
       creator: h("input", { type: "text", maxlength: 200, value: x?.creator || "" }),
-      status: h("select", {}), rating: select([["", "Nessun voto"], ...[5, 4, 3, 2, 1].map((n) => [n, "★".repeat(n)])], x?.rating || ""),
+      status: h("select", {}), rating: starInput(x?.rating),
       season: h("input", { type: "number", min: 0, max: 999, inputmode: "numeric", value: x?.season ?? "" }),
       episode: h("input", { type: "number", min: 0, max: 9999, inputmode: "numeric", value: x?.episode ?? "" }),
       finished_on: h("input", { type: "date", value: x?.finished_on || "" }),
@@ -30,17 +31,36 @@ export function mount(root) {
       finished.hidden = current !== "done";
       who.firstChild.textContent = el.type.value === "libro" ? "Autore" : el.type.value === "film" ? "Regista" : "Ideatore o piattaforma";
     };
-    el.type.onchange = sync;
+    // Suggerimenti mentre si scrive il titolo
+    const found = h("div", { class: "found" }), note = h("p", { class: "muted", role: "status" });
+    let timer, turn = 0;
+    const say = (t, some = []) => { note.textContent = t; note.hidden = !t; found.replaceChildren(...some); };
+    const choose = (r) => { turn++; el.title.value = r.title; if (r.creator) el.creator.value = r.creator; say(""); };
+    async function look() {
+      const q = el.title.value.trim(), mine = ++turn;
+      if (q.length < 2) return say("");
+      say("Cerco…");
+      try {
+        const some = await api("GET", `/api/media/search?${new URLSearchParams({ type: el.type.value, q: q.slice(0, 100) })}`);
+        if (mine !== turn) return; // nel frattempo il titolo è cambiato
+        say(some.length ? "Tocca quello giusto, oppure continua a scrivere." : "Nessun risultato: puoi scrivere tu il titolo.",
+          some.map((r) => h("button", { type: "button", onclick: () => choose(r) }, h("b", {}, r.title),
+            h("span", { class: "muted sub" }, r.about || [r.creator, r.year].filter(Boolean).join(" · ")))));
+      } catch (e) { if (mine === turn) say(e.message); }
+    }
+    say("");
+    el.title.oninput = () => { clearTimeout(timer); turn++; timer = setTimeout(look, 600); };
+    el.type.onchange = () => { sync(); if (!x && el.title.value) look(); };
     el.status.onchange = () => { if (el.status.value === "done" && !el.finished_on.value) el.finished_on.value = today(); sync(); };
     sync();
     const n = (i) => (i.value === "" ? null : +i.value);
     dialog(x ? "Modifica" : "Aggiungi alla libreria",
-      [field("Titolo", el.title), h("div", { class: "two" }, field("Tipo", el.type), field("Stato", el.status)), who, series,
-        h("div", { class: "two" }, field("Voto", el.rating), finished), tick("Tra i preferiti", el.favorite), field("Note", el.notes)],
+      [h("div", { class: "two" }, field("Tipo", el.type), field("Stato", el.status)), field("Titolo", el.title), note, found, who, series,
+        el.rating.el, finished, tick("Tra i preferiti", el.favorite), field("Note", el.notes)],
       async () => {
         const serie = el.type.value === "serie";
         await api(x ? "PUT" : "POST", `/api/media${x ? `/${x.id}` : ""}`, { title: el.title.value, type: el.type.value, creator: el.creator.value,
-          status: el.status.value, rating: n(el.rating), favorite: el.favorite.checked, season: serie ? n(el.season) : null, episode: serie ? n(el.episode) : null,
+          status: el.status.value, rating: el.rating.value, favorite: el.favorite.checked, season: serie ? n(el.season) : null, episode: serie ? n(el.episode) : null,
           finished_on: el.status.value === "done" ? el.finished_on.value || null : null, notes: el.notes.value });
         load();
       }, x && (async () => { await api("DELETE", `/api/media/${x.id}`); load(); }));
@@ -59,7 +79,7 @@ export function mount(root) {
             x.finished_on && fmt(x.finished_on, { day: "numeric", month: "short", year: "numeric" })].filter(Boolean).join(" · ")),
             x.notes && h("span", { class: "sub" }, x.notes)),
           x.favorite ? h("span", { class: "stars", "aria-label": "Preferito" }, "♥") : null,
-          x.rating && h("span", { class: "stars", "aria-label": `Voto ${x.rating} su 5` }, "★".repeat(x.rating)))))
+          x.rating && stars(x.rating))))
           : h("p", { class: "muted" }, "Niente qui."));
     }));
   }

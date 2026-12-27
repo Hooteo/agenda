@@ -190,6 +190,7 @@ def init() -> None:
     con.executescript(SCHEMA)
     migrate_labels(con)
     migrate_files(con)
+    migrate_notes(con)
     con.commit()
     con.close()
 
@@ -198,6 +199,13 @@ def migrate_files(con) -> None:
     """I file del mese caricati prima della dieta sono tutti schede di allenamento."""
     if "kind" not in {c["name"] for c in con.execute("PRAGMA table_info(files)")}:
         con.execute("ALTER TABLE files ADD COLUMN kind TEXT NOT NULL DEFAULT 'workout'")
+
+
+def migrate_notes(con) -> None:
+    """Note di impegni e turni. In entry_exceptions vale solo per quella ripetizione; NULL = quella della serie."""
+    for table, kind in (("entries", "TEXT NOT NULL DEFAULT ''"), ("shifts", "TEXT NOT NULL DEFAULT ''"), ("entry_exceptions", "TEXT")):
+        if "note" not in {c["name"] for c in con.execute(f"PRAGMA table_info({table})")}:
+            con.execute(f"ALTER TABLE {table} ADD COLUMN note {kind}")
 
 
 def migrate_labels(con) -> None:

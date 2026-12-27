@@ -321,3 +321,94 @@ img.icon { width: 1.25em; height: 1.25em; vertical-align: -.25em; }
 .chip.done { text-decoration: line-through; opacity: .65; }
 @media (max-width: 760px) { .day-page { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 699px) { .shift-tag { height: 32px; font-size: 14px; align-self: start; } }
+
+/* ---------- diario: rilegatura, pagine che si girano, gattino */
+main { view-transition-name: page; }
+nav { view-transition-name: tabs; }
+#rings { display: none; view-transition-name: rings; }
+@media (min-width: 1000px) {
+  #rings { display: block; position: fixed; z-index: 5; left: env(safe-area-inset-left); top: calc(env(safe-area-inset-top) + var(--nav) + 6px); bottom: 0; width: 36px; background: url(rings.svg) 0 0 / 36px 46px repeat-y; pointer-events: none; }
+  main:not(.login) { margin-left: 16px; padding-left: 20px; border-radius: 12px 0 0 0; }
+  nav { padding-left: 40px; }
+}
+html.login #rings, html.login #cat { display: none; }
+
+::view-transition { pointer-events: none; }
+::view-transition-old(root), ::view-transition-new(root), ::view-transition-group(root), ::view-transition-old(tabs), ::view-transition-old(cat), ::view-transition-old(rings) { animation: none; }
+::view-transition-old(tabs), ::view-transition-old(cat), ::view-transition-old(rings) { display: none; }
+::view-transition-new(tabs), ::view-transition-new(cat), ::view-transition-new(rings) { animation: none; }
+::view-transition-old(page), ::view-transition-new(page) { mix-blend-mode: normal; transform-origin: 0 50%; animation: .7s cubic-bezier(.45, .05, .35, 1) both; }
+[data-turn="next"]::view-transition-old(page) { z-index: 1; animation-name: leaf-away; }
+[data-turn="next"]::view-transition-new(page) { animation-name: from-shade; }
+[data-turn="prev"]::view-transition-old(page) { animation-name: to-shade; }
+[data-turn="prev"]::view-transition-new(page) { z-index: 1; animation-name: leaf-back; }
+@keyframes leaf-away {
+  35% { transform: perspective(2000px) rotateY(-28deg) skewY(-2.5deg); filter: brightness(.96); }
+  to { transform: perspective(2000px) rotateY(-96deg) skewY(0); filter: brightness(.55); }
+}
+@keyframes leaf-back {
+  from { transform: perspective(2000px) rotateY(-96deg) skewY(0); filter: brightness(.55); }
+  65% { transform: perspective(2000px) rotateY(-28deg) skewY(-2.5deg); filter: brightness(.96); }
+}
+@keyframes from-shade { from { filter: brightness(.62); } }
+@keyframes to-shade { to { filter: brightness(.62); } }
+
+#cat { position: fixed; z-index: 6; right: calc(14px + env(safe-area-inset-right)); top: calc(env(safe-area-inset-top) + var(--nav) - 58px); width: 104px; height: 61px; pointer-events: none; view-transition-name: cat; }
+#cat svg { display: block; width: 100%; height: 100%; overflow: visible; }
+#cat .ink { stroke: #2b1a10; stroke-width: 3.5; stroke-linejoin: round; }
+#cat .t { fill: none; stroke-linecap: round; }
+#cat .t.ink { stroke-width: 26; }
+#cat .t.b { stroke-linecap: butt; }
+#cat .line, #cat .eye { fill: none; stroke: #2b1a10; stroke-width: 3; stroke-linecap: round; }
+#cat .eye { stroke-width: 4; }
+#cat .stripe { fill: none; stroke: #b9571a; stroke-width: 6; stroke-linecap: round; }
+#cat .thin { stroke-width: 2.5; }
+#cat .stripe.thin { stroke-width: 4; }
+#cat .hair { stroke-width: 1.5; }
+#cat .zzz { font: 700 24px var(--hand); fill: #dfe6f7; }
+.has-cat nav { margin-right: 124px; }
+.look { display: flex; align-items: center; gap: 12px; min-height: 48px; }
+.look input { flex: none; }
+.look .sub { display: block; }
+@media (max-width: 699px) {
+  #cat { top: auto; bottom: calc(52px + env(safe-area-inset-bottom)); right: 8px; width: 88px; height: 52px; }
+  #cat .zzz { fill: var(--accent); }
+  .has-cat nav { margin-right: 0; }
+  .has-cat main { padding-bottom: 50px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #cat .breath { transform-origin: 145px 132px; animation: breathe 4.5s ease-in-out infinite; }
+  #cat .head { transform-origin: 66px 132px; animation: nod 4.5s ease-in-out infinite; }
+  #cat .zzz text { opacity: 0; animation: snore 4.5s ease-out infinite; }
+  #cat .zzz text:nth-child(2) { animation-delay: .7s; }
+  #cat .zzz text:nth-child(3) { animation-delay: 1.4s; }
+}
+@keyframes breathe { 50% { transform: scale(1.012, 1.045); } }
+@keyframes nod { 50% { transform: translateY(-1.5px); } }
+@keyframes snore { 0% { opacity: 0; transform: translate(6px, 8px); } 30%, 55% { opacity: 1; } 85%, 100% { opacity: 0; transform: translate(-3px, -5px); } }
+
+/* ---------- voto a stelle e ricerca dei titoli */
+.star-row { position: relative; display: inline-block; white-space: nowrap; line-height: 1; color: var(--axis); }
+.star-row .full { position: absolute; left: 0; top: 0; overflow: hidden; color: #e39a00; }
+.star-line { display: flex; align-items: center; gap: 12px; min-height: 48px; flex-wrap: wrap; }
+.star-input { font-size: 38px; padding: 4px 0; cursor: pointer; touch-action: none; border-radius: 8px; -webkit-user-select: none; user-select: none; }
+.found { display: grid; gap: 4px; }
+.found:empty { display: none; }
+.found button { text-align: left; padding: 7px 12px; font-weight: 400; }
+.found button .sub { display: block; }
+
+/* ---------- note di impegni e turni */
+.note-line { display: block; font-size: 12px; font-weight: 450; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; opacity: .82; }
+.grid .entry.noted { height: calc(var(--row) * 2 - 2px); }
+.grid .entry.noted .text { line-height: 1.35; }
+.grid .shift-tag.noted { height: 37px; line-height: 1.35; }
+.panel .note-line, .day-page .note-line { font-size: 14px; }
+.note-field { width: 100%; display: grid; gap: 6px; }
+.panel .note-field { margin-top: 6px; }
+.note-field input { width: 100%; }
+.used-notes { display: flex; flex-wrap: wrap; gap: 6px; }
+.used-notes:empty { display: none; }
+.used-notes button { min-height: 36px; padding: 0 12px; font-size: 14px; border-radius: 18px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.repeat { display: flex; align-items: center; gap: 8px; }
+.results .note-line { font-size: 14px; }
+@media (max-width: 699px) { .grid .entry.noted { height: 48px; } .grid .shift-tag.noted { height: 48px; } }

@@ -131,6 +131,7 @@ def test_database_di_prima(tmp_path, monkeypatch):
     rows = con.execute("SELECT e.title, e.icon, l.name FROM entries e LEFT JOIN labels l ON l.id = e.label_id ORDER BY e.id").fetchall()
     assert [tuple(r) for r in rows] == [("dentista", "❤️", "Salute"), ("pane", "", None), ("cena", "", None)]
     assert con.execute("SELECT kind FROM files").fetchone()[0] == "workout"
+    assert [r["note"] for r in con.execute("SELECT note FROM shifts UNION ALL SELECT note FROM entries")] == [""] * 5
     # Solo le etichette usate: niente elenco pieno di voci inutili.
     assert [tuple(r) for r in con.execute("SELECT user_id, name FROM labels ORDER BY id")] == [
         (1, "Ambulatorio"), (1, "Studio Rossi"), (1, "Salute")]

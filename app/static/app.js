@@ -1,4 +1,5 @@
-import { h, api, flushAll } from "./util.js";
+import { h, api, flushAll, today } from "./util.js";
+import { turn, showCat } from "./diary.js";
 import * as calendar from "./calendar.js";
 import * as expenses from "./expenses.js";
 import * as day from "./day.js";
@@ -14,7 +15,17 @@ const PAGES = [["calendario", "Calendario", calendar], ["giorno", "Giorno", day]
   ["libreria", "Film e libri", library], ["locali", "Locali", places], ["feste-viaggi", "Feste e viaggi", plans],
   ["vision-board", "Vision board", board], ["obiettivi", "Obiettivi", goals], ["impostazioni", "Impostazioni", settings]];
 const nav = document.getElementById("nav"), main = document.getElementById("main");
-let me, unmount;
+let me, unmount, shown;
+
+/** Gira la pagina nel verso giusto: secondo l'ordine delle linguette o, nella stessa sezione, delle date. */
+function navigate() {
+  if (!me) return;
+  const [hash, param] = location.hash.slice(1).split("/");
+  const place = Math.max(0, PAGES.findIndex(([p]) => p === hash));
+  const now = [place, param || (hash === "giorno" ? today() : hash === "mese" ? today().slice(0, 7) : "")], old = shown;
+  shown = now;
+  turn(!old ? 0 : now[0] - old[0] || (now[1] > old[1]) - (now[1] < old[1]), route);
+}
 
 function route() {
   if (!me) return;
@@ -27,6 +38,7 @@ function route() {
   nav.replaceChildren(...PAGES.map(([p, t]) => h("a", { href: `#${p}`, "data-page": p, "aria-current": p === id ? "page" : null }, t)));
   main.className = id;
   document.documentElement.dataset.page = id;
+  document.documentElement.classList.remove("login");
   main.scrollTop = 0;
   unmount = page.mount(main, me, param);
   nav.querySelector("[aria-current]").scrollIntoView({ block: "nearest", inline: "center" });
@@ -37,6 +49,8 @@ async function login() {
   me = null;
   unmount?.();
   unmount = null;
+  shown = null;
+  document.documentElement.classList.add("login");
   nav.hidden = true;
   main.className = "login";
   const error = { invito: "Questo indirizzo non è tra gli invitati. Chiedi all'amministratore di aggiungerlo.",
@@ -51,7 +65,8 @@ async function login() {
       h("input", { name: "email", type: "email", required: true, placeholder: "Accesso di prova: email", "aria-label": "Email di prova" }), h("button", {}, "Entra"))));
 }
 
-addEventListener("hashchange", route);
+addEventListener("hashchange", navigate);
+showCat();
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushAll(); });
 addEventListener("agenda:logout", login);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
@@ -59,7 +74,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
 api("GET", "/api/me").then((user) => {
   me = user;
   if (location.search) history.replaceState(null, "", "/" + location.hash);
-  route();
+  navigate();
 }).catch((e) => {
   if (main.className !== "login") main.replaceChildren(h("div", { class: "page" }, h("p", {}, `${e.message}.`),
     h("button", { onclick: () => location.reload() }, "Riprova")));

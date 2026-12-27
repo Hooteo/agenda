@@ -1,6 +1,7 @@
 import { h, api, attempt, toast, field } from "./util.js";
 import { labelsCard } from "./labels.js";
 import { categoriesCard } from "./categories.js";
+import { lookCard } from "./diary.js";
 
 export function mount(root, me) {
   const people = h("div", { class: "rows" });
@@ -26,6 +27,7 @@ export function mount(root, me) {
       h("button", { onclick: () => attempt(async () => { await api("POST", "/auth/logout"); location.href = "/"; }) }, "Esci")),
     labelsCard(attempt),
     categoriesCard(me),
+    lookCard(),
     me.is_admin && h("section", { class: "card" }, h("h2", {}, "Persone"),
       h("p", { class: "muted" }, "Può entrare solo chi è in questo elenco, con il proprio account Google. Tutti vedono e modificano il calendario condiviso; il resto è privato."),
       h("form", { class: "inline-form", onsubmit: (e) => { e.preventDefault(); attempt(async () => {

@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import AfterValidator, StringConstraints
 
 from . import icons
-from .api import Body, Day, Time, own_row, update
+from .api import Body, Day, ShortNote, Time, own_row, update
 from .auth import current_user
 from .db import get_db
 
@@ -33,6 +33,7 @@ class ShiftIn(Body):
     end: Time
     # Vuota solo quando si modifica un turno la cui etichetta è stata eliminata: tiene nome e icona che ha.
     label_id: int | None = None
+    note: ShortNote = ""
 
 
 @router.get("/labels")
@@ -79,7 +80,7 @@ def search_icons(q: Annotated[str, Query(min_length=2, max_length=40)], user=Dep
 
 
 def shift_fields(db, body: ShiftIn, user) -> dict:
-    fields = {"date": body.date.isoformat(), "start": body.start, '"end"': body.end}
+    fields = {"date": body.date.isoformat(), "start": body.start, '"end"': body.end, "note": body.note}
     if body.label_id is not None:
         label = own_row(db, "labels", body.label_id, user)
         fields |= {"label_id": label["id"], "label": label["name"], "icon": label["icon"], "color": label["color"]}

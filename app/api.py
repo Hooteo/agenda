@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from . import config, icons
+from . import config, icons, titles
 from .auth import admin_user, current_user
 from .db import get_db
 from .files import file_path
@@ -20,12 +20,13 @@ router = APIRouter(prefix="/api")
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
 Note = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
+ShortNote = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
 Day = date  # alias: nei modelli il campo "date" nasconderebbe il tipo
 Time = Annotated[str, StringConstraints(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
 Month = Annotated[str, Query(pattern=r"^[12]\d{3}-(0[1-9]|1[0-2])$")]
 Cents = Annotated[int, Field(gt=0, le=100_000_000)]
 Kind = Literal["event", "todo"]
-Recur = Literal["none", "daily", "weekly", "biweekly", "monthly", "yearly"]
+Recur = Literal["none", "daily", "weekly", "biweekly", "monthly", "bimonthly", "quarterly", "halfyearly", "yearly"]
 Category = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
 
 
@@ -82,6 +83,8 @@ class EntryIn(Body):
     label_id: int | None = None
     recur: Recur = "none"
     recur_until: Day | None = None
+    note: ShortNote = ""
+    note_all: bool = False  # la nota vale per tutte le ripetizioni, non solo per questo giorno
 
 
 class EntryPatch(Body):
@@ -93,6 +96,8 @@ class EntryPatch(Body):
     recur: Recur | None = None
     recur_until: Day | None = None
     done: bool | None = None
+    note: ShortNote | None = None
+    note_all: bool = False
     occurrence: Day | None = None  # quale ripetizione è stata toccata
 
 
@@ -104,7 +109,7 @@ def visible_entry(db, entry_id: int, user) -> sqlite3.Row:
     return row
 
 
-def set_exception(db, entry_id: int, day: str, column: Literal["skipped", "done"], value: int) -> None:
+def set_exception(db, entry_id: int, day: str, column: Literal["skipped", "done", "note"], value) -> None:
     db.execute(f"INSERT INTO entry_exceptions (entry_id, date, {column}) VALUES (?, ?, ?) "
                f"ON CONFLICT (entry_id, date) DO UPDATE SET {column} = excluded.{column}",
                (entry_id, day, value))
@@ -140,13 +145,15 @@ def calendar(start: date, end: date, user=Depends(current_user), db=Depends(get_
     for r in rows:
         until = date.fromisoformat(r["recur_until"]) if r["recur_until"] else None
         for d in occurrences(date.fromisoformat(r["date"]), r["recur"], until, start, end):
-            day, done = d.isoformat(), bool(r["done"])
+            day, done, note = d.isoformat(), bool(r["done"]), r["note"]
             if r["recur"] != "none":
                 exc = exceptions.get((r["id"], day))
                 if exc and exc["skipped"]:
                     continue
                 done = bool(exc and exc["done"])
-            entries.append({"id": r["id"], "date": day, "time": r["time"], "title": r["title"],
+                if exc and exc["note"] is not None:
+                    note = exc["note"]
+            entries.append({"id": r["id"], "date": day, "time": r["time"], "title": r["title"], "note": note,
                             "kind": r["kind"], "done": done, "color": r["color"], "icon": r["icon"], "label": r["label"],
                             "label_id": r["label_id"] if r["label_owner"] == user["id"] else None, "shared": bool(r["shared"]),
                             "recur": r["recur"], "recur_until": r["recur_until"],
@@ -158,7 +165,7 @@ def calendar(start: date, end: date, user=Depends(current_user), db=Depends(get_
     spend = db.execute("SELECT date, SUM(amount_cents) AS cents FROM expenses "
                        "WHERE user_id = ? AND date BETWEEN ? AND ? GROUP BY date", (user["id"], a, b))
     shifts = [dict(r) for r in db.execute(
-        'SELECT id, date, start, "end", label, icon, color, label_id FROM shifts '
+        'SELECT id, date, start, "end", label, icon, color, label_id, note FROM shifts '
         "WHERE user_id = ? AND date BETWEEN ? AND ? ORDER BY start", (user["id"], a, b))]
     return {"entries": entries, "shifts": shifts, "icons": icons.stored(db, shifts + entries),
             "moods": {m["date"]: {"score": m["score"], "note": m["note"]} for m in moods},
@@ -168,17 +175,22 @@ def calendar(start: date, end: date, user=Depends(current_user), db=Depends(get_
 @router.post("/entries", status_code=201)
 def create_entry(body: EntryIn, user=Depends(current_user), db=Depends(get_db)):
     time, title = parse_text(body.text)
-    return {"id": insert_entry(db, {
+    everywhere = body.recur == "none" or body.note_all
+    new_id = insert_entry(db, {
         "owner_id": user["id"], "shared": body.shared, "date": body.date.isoformat(), "time": time,
         "title": title, "kind": body.kind, **label_fields(db, body.label_id, user), "recur": body.recur,
-        "recur_until": body.recur_until.isoformat() if body.recur_until else None})}
+        "recur_until": body.recur_until.isoformat() if body.recur_until else None,
+        "note": body.note if everywhere else ""})
+    if body.note and not everywhere:
+        set_exception(db, new_id, body.date.isoformat(), "note", body.note)
+    return {"id": new_id}
 
 
 @router.patch("/entries/{entry_id}")
 def edit_entry(entry_id: int, body: EntryPatch, user=Depends(current_user), db=Depends(get_db)):
     row = visible_entry(db, entry_id, user)
     f = body.model_dump(mode="json", exclude_unset=True)
-    occurrence = f.pop("occurrence", None)
+    occurrence, note, note_all = f.pop("occurrence", None), f.pop("note", None), f.pop("note_all", False)
     # null ha senso solo per togliere la data di fine o l'etichetta
     f = {k: v for k, v in f.items() if v is not None or k in ("recur_until", "label_id")}
     if "label_id" in f:
@@ -190,23 +202,38 @@ def edit_entry(entry_id: int, body: EntryPatch, user=Depends(current_user), db=D
             raise HTTPException(403, "Solo chi ha creato la voce può cambiarne la condivisione")
         f["owner_id"] = user["id"]
     if row["recur"] != "none":
-        if occurrence is None and ("done" in f or "date" in f):
+        if occurrence is None and ("done" in f or "date" in f or note is not None or note_all):
             raise HTTPException(422, "Per una voce ricorrente va indicata la ripetizione")
+        exc = db.execute("SELECT done, note FROM entry_exceptions WHERE entry_id = ? AND date = ?",
+                         (entry_id, occurrence)).fetchone()
+        if note is None:
+            note = exc["note"] if exc and exc["note"] is not None else row["note"]
         if "done" in f:
             set_exception(db, entry_id, occurrence, "done", int(f.pop("done")))
         new_date = f.pop("date", None)
         if new_date and new_date != occurrence:
             # Spostare una ripetizione la stacca dalla serie: le altre restano al loro posto.
-            exc = db.execute("SELECT done FROM entry_exceptions WHERE entry_id = ? AND date = ?",
-                             (entry_id, occurrence)).fetchone()
             copy = {k: row[k] for k in row.keys() if k != "id"}
             copy |= f | {"date": new_date, "recur": "none", "recur_until": None,
-                         "done": exc["done"] if exc else 0}
+                         "done": exc["done"] if exc else 0, "note": note}
             set_exception(db, entry_id, occurrence, "skipped", 1)
             return {"id": insert_entry(db, copy)}
         if f.get("recur") == "none":
             # Tolta la ripetizione, resta la singola voce nel giorno toccato.
-            f["date"], f["recur_until"] = occurrence or row["date"], None
+            f["date"], f["recur_until"], f["note"] = occurrence or row["date"], None, note
+        elif note_all:
+            # Le note già scritte in altri giorni restano: raccontano che cosa si è fatto.
+            f["note"] = note
+            set_exception(db, entry_id, occurrence, "note", None)
+        elif body.note is not None:
+            set_exception(db, entry_id, occurrence, "note", note)
+    elif f.get("recur", "none") != "none" and not note_all:
+        # Comincia a ripetersi: la nota resta a questo giorno.
+        if note := row["note"] if note is None else note:
+            set_exception(db, entry_id, f.get("date", row["date"]), "note", note)
+        f["note"] = ""
+    elif note is not None:
+        f["note"] = note
     update(db, "entries", entry_id, f)
     return {"id": entry_id}
 
@@ -225,9 +252,28 @@ def delete_entry(entry_id: int, occurrence: date | None = None, user=Depends(cur
 def search(q: Annotated[str, Query(min_length=2, max_length=100)], user=Depends(current_user), db=Depends(get_db)):
     like = "%" + re.sub(r"([\\%_])", r"\\\1", q.strip()) + "%"
     return [dict(r) for r in db.execute(
-        "SELECT id, date, time, title, kind, shared, recur FROM entries "
-        "WHERE (owner_id = ? OR shared = 1) AND title LIKE ? ESCAPE '\\' ORDER BY date DESC LIMIT 50",
-        (user["id"], like))]
+        """SELECT id, date, time, title, note, kind, shared, recur FROM entries
+             WHERE (owner_id = :me OR shared = 1) AND (title LIKE :q ESCAPE '\\' OR note LIKE :q ESCAPE '\\')
+           UNION ALL SELECT e.id, x.date, e.time, e.title, x.note, e.kind, e.shared, e.recur
+             FROM entry_exceptions x JOIN entries e ON e.id = x.entry_id
+             WHERE (e.owner_id = :me OR e.shared = 1) AND e.recur != 'none' AND x.skipped = 0 AND x.note LIKE :q ESCAPE '\\'
+           UNION ALL SELECT id, date, start, label, note, 'shift', 0, 'none' FROM shifts
+             WHERE user_id = :me AND note LIKE :q ESCAPE '\\'
+           ORDER BY date DESC LIMIT 50""", {"me": user["id"], "q": like})]
+
+
+@router.get("/notes")
+def used_notes(title: Annotated[str, Query(max_length=300)] = "", label_id: int | None = None,
+               user=Depends(current_user), db=Depends(get_db)):
+    """Le ultime note scritte per la stessa etichetta o lo stesso titolo: si riusano con un tocco."""
+    title = parse_text(title.strip())[1]
+    return [r["note"] for r in db.execute(
+        """SELECT note, MAX(day) FROM (
+             SELECT note, date AS day FROM entries WHERE owner_id = :me AND (label_id = :label OR title = :title COLLATE NOCASE)
+             UNION ALL SELECT x.note, x.date FROM entry_exceptions x JOIN entries e ON e.id = x.entry_id
+               WHERE e.owner_id = :me AND x.skipped = 0 AND (e.label_id = :label OR e.title = :title COLLATE NOCASE)
+             UNION ALL SELECT note, date FROM shifts WHERE user_id = :me AND (label_id = :label OR label = :title COLLATE NOCASE))
+           WHERE note != '' GROUP BY note ORDER BY 2 DESC LIMIT 8""", {"me": user["id"], "label": label_id, "title": title})]
 
 
 # ---------------------------------------------------------------- umore
@@ -434,7 +480,7 @@ class MediaIn(Body):
     creator: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] = ""
     status: Literal["todo", "doing", "done"] = "todo"
     favorite: bool = False
-    rating: Annotated[int, Field(ge=1, le=5)] | None = None
+    rating: Annotated[float, Field(ge=0.5, le=5, multiple_of=0.5)] | None = None  # anche mezze stelle
     season: Annotated[int, Field(ge=0, le=999)] | None = None
     episode: Annotated[int, Field(ge=0, le=9999)] | None = None
     finished_on: date | None = None
@@ -446,6 +492,12 @@ def list_media(user=Depends(current_user), db=Depends(get_db)):
     return [dict(r) for r in db.execute(
         "SELECT * FROM media WHERE user_id = ? ORDER BY finished_on IS NULL DESC, finished_on DESC, id DESC",
         (user["id"],))]
+
+
+@router.get("/media/search")
+def search_titles(type: Literal["film", "serie", "libro"], q: Annotated[str, Query(min_length=2, max_length=100)],
+                  user=Depends(current_user)):
+    return titles.search(type, q)
 
 
 @router.post("/media", status_code=201)
@@ -471,8 +523,10 @@ def delete_media(media_id: int, user=Depends(current_user), db=Depends(get_db)):
 # ---------------------------------------------------------------- esportazione
 
 EXPORTS = {
-    "calendario": "SELECT date, time, title, kind, done, (SELECT name FROM labels WHERE id = label_id) AS label, "
+    "calendario": "SELECT date, time, title, note, kind, done, (SELECT name FROM labels WHERE id = label_id) AS label, "
                   "shared, recur, recur_until FROM entries WHERE owner_id = ? ORDER BY date, time",
+    "note_ripetizioni": "SELECT x.date, e.title, x.note FROM entry_exceptions x JOIN entries e ON e.id = x.entry_id "
+                        "WHERE e.owner_id = ? AND x.note != '' AND x.skipped = 0 ORDER BY x.date",
     "spese": "SELECT date, amount_cents, category, note FROM expenses WHERE user_id = ? ORDER BY date",
     "umore": "SELECT date, score, note FROM moods WHERE user_id = ? ORDER BY date",
     "libreria": "SELECT type, title, creator, status, favorite, rating, season, episode, finished_on, notes "
@@ -481,7 +535,7 @@ EXPORTS = {
     "categorie_spesa": "SELECT name FROM expense_categories WHERE user_id = ? ORDER BY id",
     "budget": "SELECT category, amount_cents FROM budgets WHERE user_id = ?",
     "pagine": "SELECT period, field, body FROM pages WHERE user_id = ? ORDER BY period, field",
-    "turni": 'SELECT date, start, "end", label, icon FROM shifts WHERE user_id = ? ORDER BY date, start',
+    "turni": 'SELECT date, start, "end", label, icon, note FROM shifts WHERE user_id = ? ORDER BY date, start',
     "etichette": "SELECT name, icon, color FROM labels WHERE user_id = ? ORDER BY id",
     "obiettivi": "SELECT period, area, text, done FROM goals WHERE user_id = ? ORDER BY period",
     "locali": "SELECT name, kind, city, visited, favorite, summer, notes FROM places WHERE user_id = ? ORDER BY name",
