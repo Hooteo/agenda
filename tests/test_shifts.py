@@ -81,3 +81,27 @@ def test_da_singolo_a_ripetuto(salsa):
     assert "01-14" not in days(c)
     c.put(f"/api/shifts/{i}", json={**one, "recur": "weekly", "recur_until": "2027-01-14"})
     assert [d for d in days(c) if d in ("01-07", "01-14", "01-21")] == ["01-07", "01-14"]
+
+
+def test_solo_in_certi_giorni_della_settimana(salsa):
+    c, body, i = salsa
+    c.delete(f"/api/shifts/{i}", params={"occurrence": "2027-01-05", "scope": "next"})
+    # Da sabato 2, lunedì-venerdì: si comincia lunedì 4 e i fine settimana si saltano.
+    i = c.post("/api/shifts", json={**body, "date": "2027-01-02", "recur": "days:12345", "recur_until": "2027-01-13"}).json()["id"]
+    assert days(c) == [f"01-{d:02}" for d in (4, 5, 6, 7, 8, 11, 12, 13)]
+    c.put(f"/api/shifts/{i}", json={**body, "date": "2027-01-04", "recur": "days:313", "occurrence": "2027-01-04", "scope": "next"})
+    assert days(c) == [f"01-{d:02}" for d in (4, 6, 11, 13, 18, 20, 25, 27)]
+    for bad in ("days:", "days:8", "days:1x", "ogni tanto"):
+        assert c.post("/api/shifts", json={**body, "recur": bad}).status_code == 422
+    assert c.post("/api/shifts", json={**body, "date": "2027-01-02", "recur": "days:1", "recur_until": "2027-01-03"}).status_code == 422
+
+
+def test_impegni_dal_lunedi_al_venerdi(people):
+    c = people(A)
+    found = lambda: [(e["date"][8:], e["note"]) for e in c.get("/api/calendar", params=JAN).json()["entries"]]
+    i = c.post("/api/entries", json={"text": "7:30 bus", "date": "2027-01-02", "recur": "days:12345", "recur_until": "2027-01-11", "note": "linea 5"}).json()["id"]
+    assert found() == [("04", "linea 5"), ("05", ""), ("06", ""), ("07", ""), ("08", ""), ("11", "")]
+    c.delete(f"/api/entries/{i}")
+    i = c.post("/api/entries", json={"text": "bus", "date": "2027-01-24"}).json()["id"]
+    c.patch(f"/api/entries/{i}", json={"recur": "days:67", "occurrence": "2027-01-24"})
+    assert [d for d, _ in found()] == ["24", "30", "31"]

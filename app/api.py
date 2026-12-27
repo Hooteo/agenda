@@ -8,13 +8,13 @@ from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
 from . import config, icons, titles
 from .auth import admin_user, current_user
 from .db import get_db
 from .files import file_path
-from .recurrence import add_months, occurrences
+from .recurrence import add_months, first_day, occurrences, valid_recur
 
 router = APIRouter(prefix="/api")
 
@@ -26,7 +26,7 @@ Time = Annotated[str, StringConstraints(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
 Month = Annotated[str, Query(pattern=r"^[12]\d{3}-(0[1-9]|1[0-2])$")]
 Cents = Annotated[int, Field(gt=0, le=100_000_000)]
 Kind = Literal["event", "todo"]
-Recur = Literal["none", "daily", "weekly", "biweekly", "monthly", "bimonthly", "quarterly", "halfyearly", "yearly"]
+Recur = Annotated[str, AfterValidator(valid_recur)]
 Category = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
 
 
@@ -192,13 +192,14 @@ def calendar(start: date, end: date, user=Depends(current_user), db=Depends(get_
 def create_entry(body: EntryIn, user=Depends(current_user), db=Depends(get_db)):
     time, title = parse_text(body.text)
     everywhere = body.recur == "none" or body.note_all
+    day = first_day(body.date, body.recur).isoformat()
     new_id = insert_entry(db, {
-        "owner_id": user["id"], "shared": body.shared, "date": body.date.isoformat(), "time": time,
+        "owner_id": user["id"], "shared": body.shared, "date": day, "time": time,
         "title": title, "kind": body.kind, **label_fields(db, body.label_id, user), "recur": body.recur,
         "recur_until": body.recur_until.isoformat() if body.recur_until else None,
         "note": body.note if everywhere else ""})
     if body.note and not everywhere:
-        set_exception(db, new_id, body.date.isoformat(), "note", body.note)
+        set_exception(db, new_id, day, "note", body.note)
     return {"id": new_id}
 
 
@@ -217,6 +218,8 @@ def edit_entry(entry_id: int, body: EntryPatch, user=Depends(current_user), db=D
         if row["owner_id"] not in (user["id"], None):
             raise HTTPException(403, "Solo chi ha creato la voce può cambiarne la condivisione")
         f["owner_id"] = user["id"]
+    if row["recur"] == "none" and "recur" in f:
+        f["date"] = first_day(date.fromisoformat(f.get("date", row["date"])), f["recur"]).isoformat()
     if row["recur"] != "none":
         if occurrence is None and ("done" in f or "date" in f or note is not None or note_all):
             raise HTTPException(422, "Per una voce ricorrente va indicata la ripetizione")

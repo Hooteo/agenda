@@ -9,7 +9,7 @@ from . import icons
 from .api import Body, Day, Recur, ShortNote, Time, own_row, update
 from .auth import current_user
 from .db import get_db
-from .recurrence import occurrences
+from .recurrence import first_day, occurrences
 
 router = APIRouter(prefix="/api")
 MAX_LABELS = 60
@@ -93,9 +93,10 @@ def search_icons(q: Annotated[str, Query(min_length=2, max_length=40)], user=Dep
 
 def shift_fields(db, body: ShiftIn, user) -> dict:
     until = body.recur_until if body.recur != "none" else None
-    if until and until < body.date:
+    day = first_day(body.date, body.recur)
+    if until and until < day:
         raise HTTPException(422, "La ripetizione finisce prima di cominciare")
-    fields = {"date": body.date.isoformat(), "start": body.start, "end": body.end, "note": body.note,
+    fields = {"date": day.isoformat(), "start": body.start, "end": body.end, "note": body.note,
               "recur": body.recur, "recur_until": until.isoformat() if until else None}
     if body.label_id is not None:
         label = own_row(db, "labels", body.label_id, user)

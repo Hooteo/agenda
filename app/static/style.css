@@ -473,6 +473,11 @@ html.login #rings, html.login #cat, html.login #dog { display: none; }
 .panel .kinds { display: flex; }
 .panel .kinds button { flex: 1; white-space: nowrap; }
 
+/* giorni della settimana in cui si ripete */
+.week-days { display: flex; gap: 6px; width: 100%; grid-column: 1 / -1; }
+.week-days button { flex: 1; min-width: 0; max-width: 48px; padding: 0; border-radius: 999px; font-weight: 600; }
+.fill > .two + .week-days { margin-top: 10px; }
+
 /* ---------- termini e privacy */
 .terms .page { max-width: 760px; }
 .terms .card { gap: 10px; line-height: 1.6; }

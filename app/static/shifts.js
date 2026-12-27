@@ -17,8 +17,8 @@ export const shiftDialog = (day, s, reload, draft = "") => attempt(async () => {
   const note = noteField(s?.note ?? draft, { about: () => ({ title: "", label_id: label.value() }) });
   note.refresh();
   const repeats = !!s && s.recur !== "none";
-  const recur = recurSelect(s?.recur || "none", { onchange: () => sync() }), until = h("input", { type: "date", min: day, value: s?.recur_until || "" });
-  const untilField = field("Fino al (facoltativo)", until), repeat = h("div", { class: "two" }, field("Si ripete", recur), untilField);
+  const recur = recurSelect(s?.recur || "none", day, { onchange: () => sync() }), until = h("input", { type: "date", min: day, value: s?.recur_until || "" });
+  const untilField = field("Fino al (facoltativo)", until), repeat = h("div", { class: "fill" }, h("div", { class: "two" }, field("Si ripete", recur), untilField), recur.days);
   const scope = select([["one", "Solo questo giorno"], ["next", "Da questo giorno in poi"]], "one", { onchange: () => sync() });
   // Cambiando un giorno solo, la ripetizione degli altri non si tocca.
   const sync = () => {

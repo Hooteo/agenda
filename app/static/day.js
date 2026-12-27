@@ -82,14 +82,14 @@ export function mount(root, me, param) {
     const text = h("input", { type: "text", required: true, maxlength: 300, value: (e.time ? `${e.time} ` : "") + e.title, oninput: () => note.refresh() });
     const note = noteField(e.note, { about: () => ({ title: text.value, label_id: label.value() }) });
     const until = h("input", { type: "date", min: day, value: e.recur_until || "" }), noteAll = h("input", { type: "checkbox" });
-    const recur = recurSelect(e.recur, { onchange: () => sync() }), untilField = field("Fino al (facoltativo)", until), all = tick("Stessa nota in tutte le ripetizioni", noteAll);
+    const recur = recurSelect(e.recur, day, { onchange: () => sync() }), untilField = field("Fino al (facoltativo)", until), all = tick("Stessa nota in tutte le ripetizioni", noteAll);
     const sync = () => { untilField.hidden = all.hidden = recur.value === "none"; };
     sync();
     note.refresh();
     const kind = select([["event", "Impegno"], ["todo", "Cosa da fare"]], e.kind), date = h("input", { type: "date", required: true, value: day });
     const shared = h("input", { type: "checkbox", checked: e.shared, disabled: !e.mine });
     const repeats = e.recur !== "none";
-    dialog("Modifica voce", [field("Testo", text), note.el, h("div", { class: "two" }, field("Tipo", kind), field("Giorno", date)), h("div", { class: "two" }, field("Si ripete", recur), untilField), all, tick("Condiviso con tutti", shared), label.box,
+    dialog("Modifica voce", [field("Testo", text), note.el, h("div", { class: "two" }, field("Tipo", kind), field("Giorno", date)), h("div", { class: "two" }, field("Si ripete", recur), untilField), recur.days, all, tick("Condiviso con tutti", shared), label.box,
       repeats && h("p", { class: "muted" }, "Il testo cambia in tutte le ripetizioni; nota, giorno ed eliminazione valgono solo per questa.")],
     async () => {
       const repeat = recur.value !== "none", extra = note.input.value.trim(), end = repeat ? until.value || null : null;
@@ -145,12 +145,12 @@ export function mount(root, me, param) {
     data = cal;
     const kind = select([["todo", "Da fare"], ["event", "Impegno"]], "todo", { "aria-label": "Tipo" });
     const tag = select([["", "Senza etichetta"], ...labels.map((l) => [l.id, l.name])], "", { "aria-label": "Etichetta", hidden: !labels.length });
-    const again = recurSelect("none"), extra = noteField("", { about: () => ({ title: free.value, label_id: +tag.value || null }), onenter: () => addFree() });
+    const again = recurSelect("none", day), extra = noteField("", { about: () => ({ title: free.value, label_id: +tag.value || null }), onenter: () => addFree() });
     again.options[0].textContent = "Non si ripete";
     tag.onchange = () => extra.refresh();
     const free = h("input", { type: "text", maxlength: 300, placeholder: "Cose da fare o impegni senza orario", "aria-label": "Aggiungi senza orario", oninput: () => extra.refresh(), enterkeyhint: "done" });
     const addFree = addWriter(free, (t) => t, () => ({ kind: kind.value, label_id: +tag.value || null, recur: again.value, note: extra.input.value.trim() }),
-      () => { extra.input.value = ""; again.value = "none"; extra.refresh(); });
+      () => { extra.input.value = ""; again.value = "none"; again.sync(); extra.refresh(); });
     drawHours();
     const area = (name, label, rows, placeholder) => field(label, pageField("textarea", day, name, page[name], { rows, placeholder }));
     root.replaceChildren(
@@ -161,7 +161,7 @@ export function mount(root, me, param) {
       h("input", { type: "date", value: day, "aria-label": "Vai al giorno", onchange: (e) => e.target.value && go(e.target.value) })),
       h("div", { class: "page wide day-page" },
         h("section", { class: "card schedule" }, shiftBox,
-          h("div", { class: "free" }, untimed, h("div", { class: "free-add" }, free, extra.el, kind, tag, again, h("button", { class: "primary", onclick: addFree }, "Aggiungi"))), hours),
+          h("div", { class: "free" }, untimed, h("div", { class: "free-add" }, free, extra.el, kind, tag, again, again.days, h("button", { class: "primary", onclick: addFree }, "Aggiungi"))), hours),
         h("div", { class: "day-side" },
           h("section", { class: "card phrase" }, pageField("textarea", day, "phrase", page.phrase || phraseFor(day), { rows: 2, "aria-label": "Frase del giorno" })),
           mood(),

@@ -1,9 +1,26 @@
 """Calcolo delle date delle voci ricorrenti."""
+import re
 from calendar import monthrange
 from datetime import date, timedelta
 
 STEP_DAYS = {"daily": 1, "weekly": 7, "biweekly": 14}
 STEP_MONTHS = {"monthly": 1, "bimonthly": 2, "quarterly": 3, "halfyearly": 6, "yearly": 12}
+
+
+def valid_recur(value: str) -> str:
+    """Un passo fisso, oppure i giorni della settimana: "days:12345" va dal lunedì al venerdì."""
+    if value == "none" or value in STEP_DAYS or value in STEP_MONTHS:
+        return value
+    if m := re.fullmatch(r"days:([1-7]{1,7})", value):
+        return "days:" + "".join(sorted(set(m[1])))
+    raise ValueError("Ripetizione non valida")
+
+
+def first_day(start: date, recur: str) -> date:
+    """Il primo giorno in cui la voce c'è davvero: da sabato, con lunedì-venerdì, si comincia il lunedì."""
+    while recur.startswith("days:") and str(start.isoweekday()) not in recur:
+        start += timedelta(days=1)
+    return start
 
 
 def add_months(start: date, months: int) -> date:
@@ -19,6 +36,13 @@ def occurrences(start: date, recur: str, until: date | None, a: date, b: date) -
     if recur == "none":
         return [start] if a <= start <= b else []
     out = []
+    if recur.startswith("days:"):
+        d = max(a, start)
+        while d <= b:
+            if str(d.isoweekday()) in recur:
+                out.append(d)
+            d += timedelta(days=1)
+        return out
     if recur in STEP_DAYS:
         step = STEP_DAYS[recur]
         n = max(0, -(-(a - start).days // step))

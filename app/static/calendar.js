@@ -286,10 +286,11 @@ function openPanel(day, entry = null, focus = "text") {
     input.placeholder = draft.kind === "todo" ? "Scrivi una cosa da fare" : "Es. 15:30 dentista";
     kinds.replaceChildren(...[toggleBtn("Impegno", draft.kind === "event", { kind: "event" }), toggleBtn("Da fare", draft.kind === "todo", { kind: "todo" }),
       !edit && h("button", { "aria-haspopup": "dialog", onclick: newShift }, "Evento")].filter(Boolean));
+    const recur = recurSelect(draft.recur, day, { onchange: (e) => set({ recur: e.target.value }) });
     tools.replaceChildren(...[
       toggleBtn("Condiviso", draft.shared, { shared: !draft.shared }, { disabled: !!edit && !edit.mine, class: "share" }),
       labelPicker(labels, draft.label_id, { optional: true, onlabels: (l) => { labels = l; load(true); }, onchange: (id) => { set({ label_id: id }); note.refresh(); } }).box,
-      h("label", { class: "repeat" }, "Si ripete", recurSelect(draft.recur, { onchange: (e) => set({ recur: e.target.value }) })),
+      h("label", { class: "repeat" }, "Si ripete", recur), recur.days,
       draft.recur !== "none" && h("label", {}, "fino al ", h("input", { type: "date", min: day, value: draft.recur_until || "",
         onchange: (e) => { draft.recur_until = e.target.value || null; } })),
       draft.recur !== "none" && h("label", { class: "check-label" }, h("input", { type: "checkbox", checked: !!draft.note_all,
