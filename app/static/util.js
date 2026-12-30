@@ -125,6 +125,18 @@ export const select = (options, value, props) => {
 };
 /** Scelte dell'aspetto: valgono per questo dispositivo e sono accese finché non si spengono. */
 export const isOn = (key) => localStorage[key] !== "off";
+/** Domanda di conferma: true se si accetta. Non si usa confirm(): dopo tante conferme di fila il browser
+ *  può smettere di mostrarla (succede con Chrome su iPad) e i pulsanti Elimina sembrano rotti. */
+export const ask = (question, yes = "Elimina") => new Promise((done) => {
+  let ok = false;
+  const el = h("dialog", { class: "ask", role: "alertdialog", "aria-label": question, onclose: () => { el.remove(); done(ok); } },
+    h("p", {}, question),
+    h("div", { class: "actions" },
+      h("button", { type: "button", onclick: () => el.close() }, "Annulla"),
+      h("button", { type: "button", class: "danger", onclick: () => { ok = true; el.close(); } }, yes)));
+  document.body.append(el);
+  el.showModal();
+});
 /** Finestra con modulo. onsave può lanciare un errore: la finestra resta aperta. */
 export function dialog(title, fields, onsave, ondelete) {
   const el = h("dialog", { onclose: () => el.remove() },
@@ -135,7 +147,7 @@ export function dialog(title, fields, onsave, ondelete) {
       h("p", { class: "error", role: "alert" }),
       h("div", { class: "actions" },
         ondelete && h("button", { type: "button", class: "danger", onclick: async () => {
-          if (!confirm("Eliminare definitivamente?")) return;
+          if (!await ask("Eliminare definitivamente?")) return;
           try { await ondelete(); el.close(); } catch (err) { error.textContent = err.message; }
         } }, "Elimina"),
         h("button", { type: "button", onclick: () => el.close() }, "Annulla"),

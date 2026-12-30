@@ -81,6 +81,21 @@ def test_scheda_e_dieta_separate(people):
     assert up(kind="altro").status_code == 422
 
 
+def test_file_che_il_disco_non_lascia_togliere(people, monkeypatch, caplog):
+    """Per esempio con i permessi della cartella sbagliati: la dieta sparisce comunque dall'elenco."""
+    c = people(A)
+    q = {"month": "2027-01", "kind": "diet"}
+    f = c.post("/api/files", params={"name": "dieta.pdf", **q}, content=b"%PDF-1.7 prova").json()["id"]
+
+    def denied(*_, **__):
+        raise PermissionError("negato")
+    with monkeypatch.context() as m:
+        m.setattr(type(file_path(f)), "unlink", denied)
+        assert c.delete(f"/api/files/{f}").status_code == 204
+    assert c.get("/api/files", params=q).json() == [] and f in caplog.text
+    file_path(f).unlink()
+
+
 def test_termini_senza_accesso(people):
     r = people().get("/termini")
     assert r.status_code == 200 and "Termini di servizio" in r.text and 'id="privacy"' in r.text

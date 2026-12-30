@@ -1,4 +1,5 @@
 """File caricati: schede di allenamento, diete e immagini della vision board."""
+import logging
 import secrets
 from pathlib import Path
 from typing import Annotated, Literal
@@ -10,6 +11,7 @@ from . import config
 from .auth import current_user
 from .db import get_db
 
+log = logging.getLogger("agenda.files")
 router = APIRouter(prefix="/api/files")
 Kind = Literal["workout", "diet"]
 MAX_BYTES = 15 * 1024 * 1024
@@ -17,6 +19,15 @@ MAX_BYTES = 15 * 1024 * 1024
 
 def file_path(file_id: str) -> Path:
     return config.DATA_DIR / "files" / file_id
+
+
+def remove_file(file_id: str) -> None:
+    """Da chiamare dopo aver tolto la riga dal database: per l'utente il file è già eliminato,
+    quindi un problema sul disco (per esempio i permessi della cartella) va nei log, non in un errore."""
+    try:
+        file_path(file_id).unlink(missing_ok=True)
+    except OSError:
+        log.exception("File %s eliminato dall'app ma rimasto sul disco", file_id)
 
 
 def detect(data: bytes) -> str | None:
@@ -78,4 +89,4 @@ def delete(file_id: str, user=Depends(current_user), db=Depends(get_db)):
     row = own_file(db, file_id, user)
     db.execute("DELETE FROM files WHERE id = ?", (row["id"],))
     db.commit()
-    file_path(row["id"]).unlink(missing_ok=True)
+    remove_file(row["id"])

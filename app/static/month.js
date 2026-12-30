@@ -1,4 +1,4 @@
-import { h, api, attempt, toast, today, fmt, money, monthNav, pageField, upload, daysIn, paintShift, iconOf, tagOf, getCalendar, MOODS } from "./util.js";
+import { h, api, attempt, toast, today, fmt, money, monthNav, pageField, upload, daysIn, paintShift, iconOf, tagOf, getCalendar, MOODS, ask } from "./util.js";
 import { moodChart } from "./charts.js";
 import { goalList } from "./goals.js";
 import { stat } from "./expenses.js";
@@ -25,7 +25,10 @@ export function mount(root, me, param) {
       box.replaceChildren(...files.map((f) => h("div", { class: "workout" },
         f.mime.startsWith("image/") && h("a", { href: `/api/files/${f.id}`, target: "_blank" }, h("img", { src: `/api/files/${f.id}`, alt: f.name })),
         h("div", { class: "row" }, h("a", { class: "grow", href: `/api/files/${f.id}`, target: "_blank" }, f.name),
-          h("button", { class: "danger", onclick: () => confirm(`Eliminare «${f.name}»?`) && attempt(async () => { await api("DELETE", `/api/files/${f.id}`); load(); }) }, "Elimina")))),
+          h("button", { class: "danger", onclick: async () => await ask(`Eliminare «${f.name}»?`) && attempt(async () => {
+            // Anche dopo un errore si rilegge l'elenco: il file potrebbe essere già stato eliminato.
+            try { await api("DELETE", `/api/files/${f.id}`); } finally { attempt(load); }
+          }) }, "Elimina")))),
       input, h("button", { onclick: () => input.click() }, `Carica ${files.length ? "un'altra " : ""}${name} (PDF o foto)`));
     };
     attempt(load);

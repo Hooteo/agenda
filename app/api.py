@@ -13,7 +13,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstra
 from . import config, icons, titles
 from .auth import admin_user, current_user
 from .db import get_db
-from .files import file_path
+from .files import remove_file
 from .recurrence import add_months, first_day, occurrences, valid_recur
 
 router = APIRouter(prefix="/api")
@@ -634,4 +634,4 @@ def remove_person(email: str, delete_data: bool = False, user=Depends(admin_user
         db.execute("DELETE FROM users WHERE id = ?", (row["id"],))
         db.commit()
         for file_id in stored:
-            file_path(file_id).unlink(missing_ok=True)
+            remove_file(file_id)

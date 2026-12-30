@@ -1,4 +1,4 @@
-import { h, api, attempt, toast, upload, dialog, field } from "./util.js";
+import { h, api, attempt, toast, upload, dialog, field, ask } from "./util.js";
 
 // Posizioni e larghezze sono frazioni della larghezza della bacheca: l'aspetto resta uguale su ogni schermo.
 export function mount(root) {
@@ -41,7 +41,7 @@ export function mount(root) {
       load();
     });
   }
-  const remove = (i) => confirm("Togliere questo elemento dalla vision board?") && attempt(async () => {
+  const remove = async (i) => await ask("Togliere questo elemento dalla vision board?", "Togli") && attempt(async () => {
     await api("DELETE", i.file_id ? `/api/files/${i.file_id}` : `/api/board/${i.id}`);
     load();
   });

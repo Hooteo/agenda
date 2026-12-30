@@ -191,6 +191,8 @@ a { color: var(--accent); }
 dialog { border: 0; border-radius: 20px; padding: 22px; width: min(460px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); background: var(--surface); color: var(--text); box-shadow: 0 12px 48px rgb(0 0 0 / .35); }
 dialog::backdrop { background: rgb(0 0 0 / .4); }
 dialog form { display: grid; gap: 12px; }
+dialog.ask { width: min(380px, calc(100vw - 24px)); }
+dialog.ask p { margin: 0 0 18px; font-size: 18px; line-height: 1.4; overflow-wrap: anywhere; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 dialog.search { margin-top: 60px; }
 .search .bar { padding: 0; flex-wrap: nowrap; }

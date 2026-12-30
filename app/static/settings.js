@@ -1,4 +1,4 @@
-import { h, api, attempt, toast, field } from "./util.js";
+import { h, api, attempt, toast, field, ask } from "./util.js";
 import { labelsCard } from "./labels.js";
 import { categoriesCard } from "./categories.js";
 import { lookCard } from "./diary.js";
@@ -11,11 +11,11 @@ export function mount(root, me) {
     const list = await api("GET", "/api/admin/people");
     people.replaceChildren(...list.map((p) => {
       const url = `/api/admin/people/${encodeURIComponent(p.email)}`;
-      const act = (question, path) => () => confirm(question) && attempt(async () => { await api("DELETE", path); load(); });
+      const act = (question, path, yes) => async () => await ask(question, yes) && attempt(async () => { await api("DELETE", path); load(); });
       return h("div", { class: "row" },
         h("span", { class: "grow" }, h("b", {}, p.name || p.email), h("span", { class: "muted sub" },
           [p.name && p.email, p.is_admin ? "amministratore" : !p.invited ? "accesso tolto" : !p.name && "non è ancora entrato"].filter(Boolean).join(" · "))),
-        !p.is_admin && p.invited && h("button", { onclick: act(`Togliere l'accesso a ${p.email}? I suoi dati restano salvati.`, url) }, "Togli accesso"),
+        !p.is_admin && p.invited && h("button", { onclick: act(`Togliere l'accesso a ${p.email}? I suoi dati restano salvati.`, url, "Togli accesso") }, "Togli accesso"),
         !p.is_admin && !p.invited && h("button", { onclick: () => attempt(async () => { await api("POST", "/api/admin/people", { email: p.email }); load(); }) }, "Riammetti"),
         !p.is_admin && !p.invited && h("button", { class: "danger", onclick: act(`Eliminare per sempre tutti i dati privati di ${p.email}? Le voci del calendario condiviso restano.`, `${url}?delete_data=true`) }, "Elimina dati"));
     }));

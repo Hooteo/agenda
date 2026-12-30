@@ -1,4 +1,4 @@
-import { h, api, attempt, toast, today, fmt, money, moneyShort, parseMoney, monthNav, field, select, dialog, daysIn } from "./util.js";
+import { h, api, attempt, toast, today, fmt, money, moneyShort, parseMoney, monthNav, field, select, dialog, daysIn, ask } from "./util.js";
 import { spendChart } from "./charts.js";
 import { categorySelect } from "./categories.js";
 import { turn } from "./diary.js";
@@ -94,7 +94,7 @@ export function mount(root, me, param) {
         h("div", { class: "rows" }, recurring.map((x) => h("div", { class: "row" },
           h("span", { class: "muted when" }, `il ${x.day}`),
           h("span", { class: "grow" }, x.category, x.note && h("span", { class: "muted" }, ` · ${x.note}`)), h("b", {}, moneyShort(x.amount_cents)),
-          h("button", { class: "danger", onclick: () => confirm("Interrompere questa spesa fissa? Quelle già registrate restano.") &&
+          h("button", { class: "danger", onclick: async () => await ask("Interrompere questa spesa fissa? Quelle già registrate restano.", "Interrompi") &&
             attempt(async () => { await api("DELETE", `/api/recurring/${x.id}`); load(); }) }, "Interrompi")))))));
   }
   root.replaceChildren(monthNav(month, go));

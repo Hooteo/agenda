@@ -1,5 +1,5 @@
 import { h, api, attempt, toast, toDate, today, addDays, addMonths, monday, daysIn, fmt, monthName, dayName,
-  money, moneyShort, parseMoney, MOODS, paintShift, iconOf, tagOf, noteOf, getCalendar } from "./util.js";
+  money, moneyShort, parseMoney, MOODS, paintShift, iconOf, tagOf, noteOf, getCalendar, ask } from "./util.js";
 import { getLabels, labelPicker } from "./labels.js";
 import { categorySelect } from "./categories.js";
 import { turn } from "./diary.js";
@@ -300,7 +300,7 @@ function openPanel(day, entry = null, focus = "text") {
       edit && edit.recur !== "none" && h("p", { class: "muted" }, "Testo ed etichetta cambiano in tutte le ripetizioni. Nota, spunta e spostamento solo in questa."),
       h("div", { class: "actions" },
         edit && h("button", { class: "danger", onclick: () => remove(edit, edit.recur !== "none") }, edit.recur !== "none" ? "Elimina questa" : "Elimina"),
-        edit && edit.recur !== "none" && h("button", { class: "danger", onclick: () => confirm("Eliminare tutte le ripetizioni, anche quelle passate?") && remove(edit, false) }, "Elimina tutte"),
+        edit && edit.recur !== "none" && h("button", { class: "danger", onclick: async () => await ask("Eliminare tutte le ripetizioni, anche quelle passate?") && remove(edit, false) }, "Elimina tutte"),
         h("button", { class: "primary", onpointerdown: keep, onmousedown: keep, onclick: () => commit() }, edit ? "Salva" : "Aggiungi")),
     ].filter(Boolean));
   }
